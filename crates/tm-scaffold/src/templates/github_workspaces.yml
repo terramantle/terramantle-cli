@@ -261,7 +261,7 @@ jobs:
             "{{CLI_INSTALLER_URL}}" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      - name: Init, validate, plan
+{{CI_SETUP_STEP}}      - name: Init, validate, plan
         env:
           STACK_DIR: ${{ matrix.dir }}
         run: |
@@ -492,7 +492,7 @@ jobs:
             terramantle plan pull --chdir "$dir" --out tfplan --expect-sha "$sha"
           done < "$RUNNER_TEMP/stacks.tsv"
 
-      - name: Apply
+{{CI_SETUP_STEP}}      - name: Apply
         env:
           BASE: ${{ needs.discover.outputs.base }}
           ALL: ${{ needs.discover.outputs.all }}

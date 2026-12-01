@@ -147,6 +147,16 @@ pub struct CiConfig {
     /// Post a sticky plan summary on the PR / MR.
     pub pr_comment: bool,
     pub change_base: ChangeBase,
+    /// A shell command the plan and apply jobs run from the repo root just
+    /// before OpenTofu: whatever the stacks need running first, such as an
+    /// emulator. `None` renders nothing at all. The hosted runner starts
+    /// empty, so without this a stack that plans against anything but a real
+    /// cloud account cannot be planned or applied by the pipeline.
+    pub setup: Option<String>,
+    /// CI secrets the setup command reads from its environment. GitHub hands a
+    /// step no secret it was not given by name, so each is mapped onto the
+    /// step; on GitLab they are project variables and are listed in the header.
+    pub setup_secrets: Vec<String>,
 }
 
 /// The OpenTofu release the generated pipeline installs. Pinned, not `latest`:
@@ -168,6 +178,8 @@ impl Default for CiConfig {
             runner: "ubuntu-latest".into(),
             pr_comment: true,
             change_base: ChangeBase::Auto,
+            setup: None,
+            setup_secrets: Vec::new(),
         }
     }
 }
@@ -188,6 +200,31 @@ impl CiConfig {
 /// removed its fallback to "latest" and hard-`exit 1`s without either an explicit
 /// `version:` input or a committed `.tool-versions`, so this is not optional.
 pub const DEFAULT_TERRAMATE_VERSION: &str = "0.17.3";
+
+/// What a stack's path is joined with to make its workspace name.
+///
+/// The Terramantle state backend takes a workspace key with `/` in it
+/// (`/state/{org}/stacks/network`), so a name can mirror the repo's layout
+/// instead of flattening it. Either way EVERY run of non-alphanumerics becomes
+/// the separator - a hyphen in a directory name included - so the two shapes
+/// are the same name with a different joiner:
+///
+/// ```text
+/// stacks/data-platform  ->  stacks-data-platform   (dash, the default)
+/// stacks/data-platform  ->  stacks/data/platform   (slash)
+/// ```
+///
+/// One thing the slash shape must avoid: the backend reserves a path segment
+/// that is exactly `plan` (the plan surface hangs off `<address>/plan`), so a
+/// stack path with a `plan` component gets a key the backend refuses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WorkspaceSeparator {
+    #[default]
+    Dash,
+    Slash,
+}
+
+str_enum!(WorkspaceSeparator, Dash => "-", Slash => "/"; aliases {});
 
 /// The `terramate { … }` block — WORKSPACES only.
 ///
@@ -216,6 +253,8 @@ pub struct Terramate {
     /// Terramate, which exposes no repository metadata — and a literal keeps
     /// `terramate generate` independent of git remotes being configured.
     pub repo: Option<String>,
+    /// What joins the parts of a workspace name: `-` (default) or `/`.
+    pub workspace_separator: WorkspaceSeparator,
 }
 
 /// The Terramate expression for a stack's own name.
@@ -238,22 +277,28 @@ impl Terramate {
     /// ```
     ///
     /// Qualifying by repo *and* path is what makes the name unique inside a
-    /// shared org. Slugifying is not cosmetic — the workspace is a path
-    /// segment in the backend URL, so an unescaped `/` or space would produce
-    /// a different URL than intended.
+    /// shared org. Slugifying is not cosmetic — the workspace is the tail of
+    /// the backend URL, so a space or a stray character would produce a
+    /// different URL than intended. With [`WorkspaceSeparator::Slash`] the
+    /// joiner is `/` instead, which the backend accepts in a key:
+    ///
+    /// ```text
+    /// state-sample-mono-repo/stacks/network
+    /// ```
     pub fn workspace_expr(&self) -> String {
+        let sep = self.workspace_separator.as_str();
         let mut parts = String::new();
         if let Some(p) = self.workspace_prefix.as_deref().filter(|p| !p.is_empty()) {
             parts.push_str(p);
         }
         if let Some(r) = self.repo.as_deref().filter(|r| !r.is_empty()) {
             parts.push_str(r);
-            parts.push('-');
+            parts.push_str(sep);
         }
         // tm_lower is applied to the whole string, so a capitalised prefix or
         // repo name cannot leak through.
         format!(
-            "tm_lower(\"{parts}${{tm_replace({TERRAMATE_STACK_PATH}, \"/[^a-zA-Z0-9]+/\", \"-\")}}\")"
+            "tm_lower(\"{parts}${{tm_replace({TERRAMATE_STACK_PATH}, \"/[^a-zA-Z0-9]+/\", \"{sep}\")}}\")"
         )
     }
 }
@@ -264,6 +309,7 @@ impl Default for Terramate {
             version: DEFAULT_TERRAMATE_VERSION.into(),
             workspace_prefix: None,
             repo: None,
+            workspace_separator: WorkspaceSeparator::Dash,
         }
     }
 }
@@ -393,6 +439,21 @@ impl Manifest {
                 Some(r) => out.push_str(&format!("  repo             = {r:?}\n")),
                 None => out.push_str("  # repo = \"my-repo\"\n"),
             }
+            // Written only when it is not the default, so a manifest that does
+            // not use it is byte-for-byte what it was before the option existed.
+            if t.workspace_separator != WorkspaceSeparator::Dash {
+                out.push_str(
+                    "  # What joins the parts of a workspace name. \"/\" keeps the repo's layout:\n",
+                );
+                out.push_str(
+                    "  # `stacks/network`, not `stacks-network`. Every run of other characters in a\n",
+                );
+                out.push_str("  # stack path becomes the separator, a hyphen included.\n");
+                out.push_str(&format!(
+                    "  workspace_separator = {:?}\n",
+                    t.workspace_separator.as_str()
+                ));
+            }
             out.push_str("}\n");
         }
 
@@ -423,6 +484,22 @@ impl Manifest {
             "  change_base    = {:?}\n",
             ci.change_base.as_str()
         ));
+        // Written only when set, so a manifest that does not use it is
+        // byte-for-byte what it was before the option existed.
+        if let Some(setup) = &ci.setup {
+            out.push_str(
+                "  # Run from the repo root before OpenTofu in every job that plans or applies:\n",
+            );
+            out.push_str("  # whatever the stacks need running first, such as an emulator.\n");
+            out.push_str(&format!("  setup          = {}\n", hcl_quote(setup)));
+            if !ci.setup_secrets.is_empty() {
+                out.push_str("  # CI secrets the setup command reads from its environment.\n");
+                out.push_str(&format!(
+                    "  setup_secrets  = {}\n",
+                    render_string_list(&ci.setup_secrets)
+                ));
+            }
+        }
         out.push_str("}\n");
         out
     }
@@ -529,6 +606,8 @@ struct RawTerramate {
     workspace_prefix: Option<String>,
     #[serde(default)]
     repo: Option<String>,
+    #[serde(default)]
+    workspace_separator: Option<WorkspaceSeparator>,
 }
 
 /// Every field that has a safe default is `Option`, so a hand-trimmed manifest
@@ -552,6 +631,66 @@ struct RawCi {
     pr_comment: Option<bool>,
     #[serde(default)]
     change_base: Option<ChangeBase>,
+    #[serde(default)]
+    setup: Option<String>,
+    #[serde(default)]
+    setup_secrets: Option<Vec<String>>,
+}
+
+/// A string as a quoted HCL literal. Rust's `{:?}` covers quotes, backslashes
+/// and newlines, but HCL also reads `${` and `%{` inside a quoted string as the
+/// start of a template, so a shell `${HOME}` written verbatim would be parsed
+/// as an interpolation when the manifest is read back. `$${` / `%%{` are HCL's
+/// escapes for the literal sequences.
+fn hcl_quote(s: &str) -> String {
+    format!("{s:?}").replace("${", "$${").replace("%{", "%%{")
+}
+
+/// Normalise and check `ci.setup` / `ci.setup_secrets`.
+///
+/// The command is spliced into a pipeline file, so two things are refused
+/// rather than rendered. A GitHub expression (`${{ … }}`) inside it would be
+/// expanded by Actions before the shell ever ran - the one way a value can
+/// reach a script unquoted - and a secret belongs in `setup_secrets`, where it
+/// arrives as an environment variable. And a secret name becomes a YAML key and
+/// an expression operand, so it is held to the characters both CI systems allow
+/// in a name.
+fn checked_setup(
+    setup: Option<String>,
+    secrets: Option<Vec<String>>,
+) -> Result<(Option<String>, Vec<String>), ScaffoldError> {
+    let setup = setup
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let secrets = secrets.unwrap_or_default();
+    let Some(cmd) = setup else {
+        if secrets.is_empty() {
+            return Ok((None, secrets));
+        }
+        return Err(ScaffoldError::BadCiSetup(
+            "`setup_secrets` is set but `setup` is not: there is no command to give them to".into(),
+        ));
+    };
+    if cmd.contains("${{") {
+        return Err(ScaffoldError::BadCiSetup(
+            "`setup` must not contain a `${{ … }}` expression; name the secret in `setup_secrets` \
+             and read it from the environment"
+                .into(),
+        ));
+    }
+    for name in &secrets {
+        let mut chars = name.chars();
+        let head_ok = chars
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
+        if !head_ok || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(ScaffoldError::BadCiSetup(format!(
+                "`setup_secrets` entry {name:?} is not a secret name (letters, digits and `_`, \
+                 not starting with a digit)"
+            )));
+        }
+    }
+    Ok((Some(cmd), secrets))
 }
 
 impl RawManifest {
@@ -579,10 +718,12 @@ impl RawManifest {
                     .unwrap_or(defaults.version),
                 workspace_prefix: t.workspace_prefix.filter(|s| !s.is_empty()),
                 repo: t.repo.filter(|s| !s.is_empty()),
+                workspace_separator: t.workspace_separator.unwrap_or_default(),
             }),
             _ => None,
         };
         let ci_defaults = CiConfig::default();
+        let (setup, setup_secrets) = checked_setup(self.ci.setup, self.ci.setup_secrets)?;
         Ok(Manifest {
             structure,
             artefact,
@@ -611,6 +752,8 @@ impl RawManifest {
                     .unwrap_or(ci_defaults.runner),
                 pr_comment: self.ci.pr_comment.unwrap_or(ci_defaults.pr_comment),
                 change_base: self.ci.change_base.unwrap_or(ci_defaults.change_base),
+                setup,
+                setup_secrets,
             },
         })
     }
@@ -856,5 +999,97 @@ mod tests {
         let v2 = mono_modules().render();
         assert!(v2.contains("tofu_versions"));
         assert!(Manifest::parse(&v2).is_ok());
+    }
+
+    fn terramate_workspaces() -> Manifest {
+        let mut m = mono_modules();
+        m.artefact = Artefact::Workspaces;
+        m.discovery = Some(Discovery::default_for(Artefact::Workspaces));
+        m.terramate = Some(Terramate::default());
+        m
+    }
+
+    /// `/` joins the repo and the path the same way `-` does: one rule, a
+    /// different joiner. The second assertion is the sample repo's real shape.
+    #[test]
+    fn workspace_separator_slash_keeps_the_repo_layout() {
+        let path = |sep: &str| {
+            format!(
+                "${{tm_replace(terramate.stack.path.relative, \"/[^a-zA-Z0-9]+/\", \"{sep}\")}}"
+            )
+        };
+        let slash = Terramate {
+            repo: Some("acme-infra".into()),
+            workspace_separator: WorkspaceSeparator::Slash,
+            ..Terramate::default()
+        };
+        assert_eq!(
+            slash.workspace_expr(),
+            format!("tm_lower(\"acme-infra/{}\")", path("/"))
+        );
+        let bare = Terramate {
+            workspace_separator: WorkspaceSeparator::Slash,
+            ..Terramate::default()
+        };
+        assert_eq!(
+            bare.workspace_expr(),
+            format!("tm_lower(\"{}\")", path("/"))
+        );
+    }
+
+    #[test]
+    fn workspace_separator_round_trips_and_is_silent_by_default() {
+        let mut m = terramate_workspaces();
+        assert!(!m.render().contains("workspace_separator"));
+
+        m.terramate.as_mut().unwrap().workspace_separator = WorkspaceSeparator::Slash;
+        let text = m.render();
+        assert!(text.contains("workspace_separator = \"/\""));
+        assert_eq!(Manifest::parse(&text).unwrap(), m);
+
+        let bad = text.replace("workspace_separator = \"/\"", "workspace_separator = \"_\"");
+        assert!(Manifest::parse(&bad).is_err());
+    }
+
+    #[test]
+    fn ci_setup_round_trips_and_is_silent_by_default() {
+        let mut m = terramate_workspaces();
+        let plain = m.render();
+        assert!(!plain.contains("setup"));
+
+        // Two lines, a docker format string, and a shell `${…}` that HCL would
+        // otherwise read as its own interpolation.
+        m.ci.setup = Some(
+            "docker compose up -d --wait\ndocker ps --format '{{.Names}}'\necho \"${HOME}\"".into(),
+        );
+        m.ci.setup_secrets = vec!["LOCALSTACK_AUTH_TOKEN".into()];
+        let parsed = Manifest::parse(&m.render()).unwrap();
+        assert_eq!(parsed, m);
+    }
+
+    /// A blank command is no command, so it must not leave an empty step behind.
+    #[test]
+    fn ci_setup_blank_is_absent() {
+        let m = terramate_workspaces();
+        let text = m.render().replace("ci {\n", "ci {\n  setup = \"  \"\n");
+        assert_eq!(Manifest::parse(&text).unwrap().ci.setup, None);
+    }
+
+    #[test]
+    fn ci_setup_refuses_what_would_not_render_safely() {
+        let m = terramate_workspaces();
+        let with = |lines: &str| m.render().replace("ci {\n", &format!("ci {{\n{lines}\n"));
+        let refused = |lines: &str| match Manifest::parse(&with(lines)) {
+            Err(ScaffoldError::BadCiSetup(why)) => why,
+            other => panic!("expected BadCiSetup, got {other:?}"),
+        };
+
+        // An Actions expression would be expanded before the shell ran.
+        assert!(refused("  setup = \"echo $${{ secrets.TOKEN }}\"").contains("setup_secrets"));
+        // A secret name becomes a YAML key and an expression operand.
+        assert!(refused("  setup = \"true\"\n  setup_secrets = [\"A: b\"]").contains("secret name"));
+        assert!(refused("  setup = \"true\"\n  setup_secrets = [\"1ST\"]").contains("secret name"));
+        // Secrets with nothing to read them.
+        assert!(refused("  setup_secrets = [\"TOKEN\"]").contains("no command"));
     }
 }

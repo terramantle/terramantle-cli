@@ -544,6 +544,10 @@ pub fn ci_config(
         runner: args.runner.clone().unwrap_or(d.runner),
         pr_comment: !args.no_pr_comment,
         change_base,
+        // Manifest-only: `init` cannot know what a repo's stacks need running,
+        // and a command typed at a prompt is the wrong place to first see it.
+        setup: d.setup,
+        setup_secrets: d.setup_secrets,
     }
 }
 

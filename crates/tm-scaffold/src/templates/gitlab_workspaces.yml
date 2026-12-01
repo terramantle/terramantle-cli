@@ -22,7 +22,7 @@
 #
 {{AUTH_NOTE}}#
 # Required CI/CD variables:
-{{GITLAB_REQUIRED_VARS}}
+{{GITLAB_REQUIRED_VARS}}{{CI_SETUP_GITLAB_VARS}}
 stages: [check, plan, apply, publish]
 
 workflow:
@@ -219,7 +219,7 @@ plan:
         echo "NOTICE: no stacks selected — nothing will be planned or applied."
         echo "NOTICE: on a new repo, run a manual pipeline with TM_ALL_STACKS=true."
       fi
-    - |
+{{CI_SETUP_SCRIPT}}    - |
       set -eu
       : > "$CI_PROJECT_DIR/.terramantle-ci/plans.tsv"
       : > "$CI_PROJECT_DIR/.terramantle-ci/summary.md"
@@ -381,7 +381,7 @@ apply:
         pulled=$((pulled + 1))
       done < .terramantle-ci/plans.tsv
       echo "pulled $pulled plan(s) for commit $CI_COMMIT_SHA"
-    - !reference [.auth, script]
+{{CI_SETUP_SCRIPT}}    - !reference [.auth, script]
     - |
       set -eu
       # `terramate run` honours each stack's before/after ordering. A pulled

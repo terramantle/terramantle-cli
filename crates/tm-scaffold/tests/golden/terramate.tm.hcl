@@ -30,12 +30,11 @@ globals {
 
   backend_host = "registry.terramantle.dev"
 
-  # The remote-state workspace each stack binds to.
-  #
-  # This MUST resolve to the stack's directory basename. `terramantle state
-  # publish` derives the workspace name from the stack directory, so any other
-  # value uploads the provider lock file to a different workspace than the one
-  # holding the state — and the two drift apart silently.
+  # The remote-state workspace each stack binds to. Its shape comes from the
+  # `terramate` block in terramantle.hcl (prefix, repo, separator); change it
+  # there, not here. `terramantle state publish` and `terramantle plan push`
+  # read the name back from the generated _backend.tf, so lock files and plans
+  # land on the workspace that holds the state.
   workspace = tm_lower("${tm_replace(terramate.stack.path.relative, "/[^a-zA-Z0-9]+/", "-")}")
 }
 

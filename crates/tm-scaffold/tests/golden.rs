@@ -47,6 +47,18 @@ fn variants() -> Vec<(&'static str, Manifest)> {
             ..CiConfig::default()
         },
     };
+    let with_setup = |vcs: VcsProvider| {
+        let mut manifest = m(Artefact::Workspaces, vcs, CiAuth::Oidc, true, true);
+        // Two lines and a docker format string: indentation, and a `{{…}}`
+        // that is the user's and must come through untouched.
+        manifest.ci.setup = Some(
+            "docker compose -f stacks/docker-compose.yml up -d --wait\n\
+             docker ps --format '{{.Names}}'"
+                .into(),
+        );
+        manifest.ci.setup_secrets = vec!["LOCALSTACK_AUTH_TOKEN".into()];
+        manifest
+    };
     vec![
         (
             "github-workspaces",
@@ -109,6 +121,10 @@ fn variants() -> Vec<(&'static str, Manifest)> {
                 true,
             ),
         ),
+        // `ci.setup`: the one block that carries the user's own text, so both
+        // providers are pinned - the step, its secrets and where it sits.
+        ("github-workspaces-setup", with_setup(VcsProvider::Github)),
+        ("gitlab-workspaces-setup", with_setup(VcsProvider::Gitlab)),
         // Everything optional switched off: proves a disabled feature leaves no
         // trace rather than a commented-out stub.
         (

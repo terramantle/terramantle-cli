@@ -197,6 +197,40 @@ terramantle upgrade --check   # same, but exit 3 when drifted — for CI
 terramantle upgrade           # apply after a confirmation prompt (--yes to skip)
 ```
 
+Two things have no flag and are set in `terramantle.hcl` only (0.12.0):
+
+```hcl
+terramate {
+  # What joins the parts of a workspace name. "-" (default) flattens the stack
+  # path: stacks/network -> stacks-network. "/" keeps the repo's layout:
+  # stacks/network. Every run of other characters becomes the separator, a
+  # hyphen included, so stacks/data-platform -> stacks/data/platform.
+  workspace_separator = "/"
+}
+
+ci {
+  # Run from the repo root in the plan and apply jobs, just before OpenTofu:
+  # whatever the stacks need running first. A hosted runner starts empty, so a
+  # stack that plans against an emulator cannot be planned without this.
+  setup         = "docker compose -f stacks/docker-compose.yml up -d --wait"
+  # CI secrets the command reads from its environment. On GitHub each is
+  # mapped onto the step by name; on GitLab they are project variables.
+  setup_secrets = ["LOCALSTACK_AUTH_TOKEN"]
+}
+```
+
+- **`workspace_separator`** changes every workspace's name, so set it before the
+  first apply: a renamed workspace is a new, empty one. With `"/"`, no stack path
+  may have a component that is exactly `plan` — the state backend reserves that
+  segment for the plan surface and refuses the key.
+- **`setup`** is a step of the plan and apply jobs, not a job of its own:
+  whatever it starts has to be alive on the runner that runs OpenTofu, and each
+  plan runs on a runner of its own. It may be several lines. It must not contain
+  a `${{ … }}` expression — name the secret in `setup_secrets` and read it from
+  the environment. What it starts is empty on every run: an emulator keeps
+  nothing between jobs, so a plan over existing state shows its resources as
+  gone and to be created again.
+
 > **0.11.0 changes the workspaces pipeline (template v3).** Plans are no longer
 > passed from the plan job to the apply job as a CI artifact: each is pushed to
 > the workspace's plan gate and pulled back, pinned to its sha-256 (see

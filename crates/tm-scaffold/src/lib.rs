@@ -25,7 +25,8 @@ pub use backend::{
 pub use error::ScaffoldError;
 pub use manifest::{
     Artefact, ChangeBase, CiAuth, CiConfig, Discovery, Engine, Manifest, Structure, Terramate,
-    VcsProvider, Versioning, DEFAULT_TERRAMATE_VERSION, DEFAULT_TOFU_VERSION, TERRAMATE_STACK_NAME,
+    VcsProvider, Versioning, WorkspaceSeparator, DEFAULT_TERRAMATE_VERSION, DEFAULT_TOFU_VERSION,
+    TERRAMATE_STACK_NAME,
 };
 pub use plan::{compute, Action, ApplyOutcome, Plan, PlanEntry};
 pub use render::{desired_files, merge_gitignore, tf_token_var, FileClass, GeneratedFile};

@@ -303,10 +303,21 @@ fn ci_pipeline(m: &Manifest) -> GeneratedFile {
     vars.extend(common_vars(m));
 
     let borrowed: Vec<(&str, &str)> = vars.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    // The user's own setup command goes in LAST, in a pass of its own. It is
+    // not a template: spliced before the scalar pass, a `{{ORG}}` or a docker
+    // `--format '{{.Names}}'` inside it would be read as one of our holes.
+    let setup = setup_blocks(m);
     let content = format!(
         "{}{}",
         header(template, FileClass::Managed),
-        subst(body, &borrowed)
+        subst(
+            &subst(body, &borrowed),
+            &[
+                ("CI_SETUP_STEP", setup.github_step.as_str()),
+                ("CI_SETUP_SCRIPT", setup.gitlab_script.as_str()),
+                ("CI_SETUP_GITLAB_VARS", setup.gitlab_vars.as_str()),
+            ]
+        )
     );
 
     GeneratedFile {
@@ -315,6 +326,83 @@ fn ci_pipeline(m: &Manifest) -> GeneratedFile {
         template: template.to_string(),
         template_version: TEMPLATE_VERSION,
         class: FileClass::Managed,
+    }
+}
+
+/// `ci.setup`, rendered for each provider. All empty when it is not set.
+struct SetupBlocks {
+    /// A whole GitHub step, placed just before the step that runs OpenTofu.
+    github_step: String,
+    /// A GitLab `script:` item, placed just before the item that runs OpenTofu.
+    gitlab_script: String,
+    /// Header lines naming the project variables the command reads.
+    gitlab_vars: String,
+}
+
+/// The user's command, indented to sit inside a YAML block scalar. A blank line
+/// stays blank: trailing spaces inside a block scalar are content.
+fn indent_block(cmd: &str, by: usize) -> String {
+    let pad = " ".repeat(by);
+    cmd.lines()
+        .map(|l| {
+            if l.trim().is_empty() {
+                "\n".to_string()
+            } else {
+                format!("{pad}{}\n", l.trim_end())
+            }
+        })
+        .collect()
+}
+
+/// Why this is a step of the plan and apply jobs and not a job of its own: a
+/// job's processes die with its runner, and each plan runs on a runner of its
+/// own, so whatever the stacks need has to be started where OpenTofu runs.
+fn setup_blocks(m: &Manifest) -> SetupBlocks {
+    let Some(cmd) = m.ci.setup.as_deref() else {
+        return SetupBlocks {
+            github_step: String::new(),
+            gitlab_script: String::new(),
+            gitlab_vars: String::new(),
+        };
+    };
+
+    // GitHub gives a step no secret it was not handed by name. The names were
+    // checked when the manifest was parsed (manifest.rs `checked_setup`), which
+    // is what makes it safe to write them as a YAML key and inside `${{ }}`.
+    let mut github_step = String::from(
+        "      - name: Set up what the stacks need\n\
+         \x20       # From `ci.setup` in terramantle.hcl. It runs here, and not as a job of its\n\
+         \x20       # own, because whatever it starts has to be alive on the runner that\n\
+         \x20       # runs OpenTofu.\n",
+    );
+    if !m.ci.setup_secrets.is_empty() {
+        github_step.push_str("        env:\n");
+        for name in &m.ci.setup_secrets {
+            github_step.push_str(&format!("          {name}: ${{{{ secrets.{name} }}}}\n"));
+        }
+    }
+    github_step.push_str("        run: |\n          set -euo pipefail\n");
+    github_step.push_str(&indent_block(cmd, 10));
+    github_step.push('\n');
+
+    let mut gitlab_script = String::from(
+        "    # From `ci.setup` in terramantle.hcl: whatever the stacks need running first.\n\
+         \x20   - |\n\
+         \x20     set -eu\n\
+         \x20     cd \"$CI_PROJECT_DIR\"\n",
+    );
+    gitlab_script.push_str(&indent_block(cmd, 6));
+
+    let gitlab_vars: String =
+        m.ci.setup_secrets
+            .iter()
+            .map(|name| format!("#   {name}    (masked) — read by the `ci.setup` command.\n"))
+            .collect();
+
+    SetupBlocks {
+        github_step,
+        gitlab_script,
+        gitlab_vars,
     }
 }
 

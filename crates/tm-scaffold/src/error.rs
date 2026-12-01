@@ -48,6 +48,10 @@ pub enum ScaffoldError {
     )]
     ManifestTooOld { field: &'static str },
 
+    /// `ci.setup` / `ci.setup_secrets` would not render into a safe pipeline.
+    #[error("invalid ci block: {0}")]
+    BadCiSetup(String),
+
     #[error("failed to parse HCL: {0}")]
     Hcl(#[from] hcl::Error),
 
