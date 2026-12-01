@@ -300,7 +300,7 @@ jobs:
           installed=0
           for attempt in 1 2 3 4 5; do
             if curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.4/cli-installer.sh" | sh; then
+              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.5/cli-installer.sh" | sh; then
               installed=1; break
             fi
             echo "::warning::Terramantle CLI install failed (attempt $attempt of 5); retrying"
@@ -571,7 +571,7 @@ jobs:
           installed=0
           for attempt in 1 2 3 4 5; do
             if curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.4/cli-installer.sh" | sh; then
+              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.5/cli-installer.sh" | sh; then
               installed=1; break
             fi
             echo "::warning::Terramantle CLI install failed (attempt $attempt of 5); retrying"
@@ -661,6 +661,10 @@ jobs:
           # life.
           cat > "$RUNNER_TEMP/apply-stack.sh" <<'EOS'
           set -euo pipefail
+          # `auth env` exported TERRAMANTLE_TOKEN into this step, and the CLI
+          # reads that variable as "use this token as it is". Left set, the call
+          # below hands the step's first token straight back and mints nothing.
+          unset TERRAMANTLE_TOKEN
           creds="$(terramantle auth env --terraform)"
           eval "$creds"
           echo "::add-mask::$TF_HTTP_PASSWORD"
@@ -711,7 +715,7 @@ jobs:
           installed=0
           for attempt in 1 2 3 4 5; do
             if curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.4/cli-installer.sh" | sh; then
+              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.5/cli-installer.sh" | sh; then
               installed=1; break
             fi
             echo "::warning::Terramantle CLI install failed (attempt $attempt of 5); retrying"

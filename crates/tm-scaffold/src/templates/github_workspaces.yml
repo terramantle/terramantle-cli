@@ -553,6 +553,10 @@ jobs:
           # life.
           cat > "$RUNNER_TEMP/apply-stack.sh" <<'EOS'
           set -euo pipefail
+          # `auth env` exported TERRAMANTLE_TOKEN into this step, and the CLI
+          # reads that variable as "use this token as it is". Left set, the call
+          # below hands the step's first token straight back and mints nothing.
+          unset TERRAMANTLE_TOKEN
           creds="$(terramantle auth env --terraform)"
           eval "$creds"
           echo "::add-mask::$TF_HTTP_PASSWORD"
