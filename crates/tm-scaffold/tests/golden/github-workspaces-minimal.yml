@@ -265,8 +265,8 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 -LsSf \
-            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.0/cli-installer.sh" | sh
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
+            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.1/cli-installer.sh" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Init, validate, plan
@@ -526,8 +526,8 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 -LsSf \
-            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.0/cli-installer.sh" | sh
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
+            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.1/cli-installer.sh" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Download the plan digests
@@ -632,8 +632,8 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 -LsSf \
-            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.0/cli-installer.sh" | sh
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
+            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.1/cli-installer.sh" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Every stack has a committed lock file
@@ -653,5 +653,7 @@ jobs:
           [ "$missing" -eq 0 ]
 
       - name: Publish lock files
-        # Exit 3 means the posture gate tripped on an at-risk provider.
-        run: terramantle state publish --ci --fail-on-atrisk
+        # The posture gate is off (ci.security_scan = false): the lock files are
+        # still published and posture still shows in the portal, but an at-risk
+        # provider does not fail the run.
+        run: terramantle state publish --ci

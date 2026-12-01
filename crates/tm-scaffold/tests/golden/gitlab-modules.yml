@@ -45,7 +45,7 @@ variables:
   TERRAMANTLE_ORG: "acme-demo"
   TERRAMANTLE_API_URL: "https://registry.terramantle.dev"
   TOFU_VERSION: "1.13.2"
-  TERRAMANTLE_CLI_VERSION: "0.12.0"
+  TERRAMANTLE_CLI_VERSION: "0.12.1"
   TFLINT_VERSION: "0.65.0"
   TFDOCS_VERSION: "0.24.0"
 
@@ -76,9 +76,9 @@ variables:
     - |
       # --- OpenTofu (pinned + checksum verified) ------------------------------
       cd /tmp
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_amd64.zip"
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_SHA256SUMS"
       grep -F "tofu_${TOFU_VERSION}_linux_amd64.zip" "tofu_${TOFU_VERSION}_SHA256SUMS" > tofu.sha256
       sha256sum -c tofu.sha256
@@ -87,7 +87,7 @@ variables:
       tofu version
     - |
       # --- Terramantle CLI (pinned release) -----------------------------------
-      curl --proto '=https' --tlsv1.2 -LsSf \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
         "https://github.com/terramantle/terramantle-cli/releases/download/v${TERRAMANTLE_CLI_VERSION}/cli-installer.sh" | sh
       install -m 0755 "$HOME/.cargo/bin/terramantle" /usr/local/bin/terramantle
       terramantle --version
@@ -113,9 +113,9 @@ validate:
       fi
       test -f "$CI_PROJECT_DIR/.tflint.hcl" || { echo "ERROR: .tflint.hcl missing at the repo root"; exit 1; }
       cd /tmp
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VERSION}/tflint_linux_amd64.zip"
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VERSION}/checksums.txt"
       grep -F "tflint_linux_amd64.zip" checksums.txt > tflint.sha256
       sha256sum -c tflint.sha256
@@ -158,9 +158,9 @@ publish:
       # hint when it is not. Installing it here is what makes that happen.
       set -eu
       cd /tmp
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terraform-docs/terraform-docs/releases/download/v${TFDOCS_VERSION}/terraform-docs-v${TFDOCS_VERSION}-linux-amd64.tar.gz"
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terraform-docs/terraform-docs/releases/download/v${TFDOCS_VERSION}/terraform-docs-v${TFDOCS_VERSION}.sha256sum"
       grep -F "terraform-docs-v${TFDOCS_VERSION}-linux-amd64.tar.gz" \
         "terraform-docs-v${TFDOCS_VERSION}.sha256sum" > tfdocs.sha256

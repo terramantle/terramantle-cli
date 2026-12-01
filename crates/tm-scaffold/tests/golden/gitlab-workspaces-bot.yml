@@ -55,7 +55,7 @@ variables:
 
   TOFU_VERSION: "1.13.2"
   TERRAMATE_VERSION: "0.17.3"
-  TERRAMANTLE_CLI_VERSION: "0.12.0"
+  TERRAMANTLE_CLI_VERSION: "0.12.1"
   TFLINT_VERSION: "0.65.0"
 
   # Bootstrap escape hatch. On a brand-new repo `--changed` has nothing to diff
@@ -105,9 +105,9 @@ variables:
     - |
       # --- OpenTofu (pinned + checksum verified) ------------------------------
       cd /tmp
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_amd64.zip"
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_SHA256SUMS"
       grep -F "tofu_${TOFU_VERSION}_linux_amd64.zip" "tofu_${TOFU_VERSION}_SHA256SUMS" > tofu.sha256
       sha256sum -c tofu.sha256
@@ -118,9 +118,9 @@ variables:
       # --- Terramate (pinned + checksum verified) -----------------------------
       # There is no official GitLab component; install from the release tarball.
       cd /tmp
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terramate-io/terramate/releases/download/v${TERRAMATE_VERSION}/terramate_${TERRAMATE_VERSION}_linux_x86_64.tar.gz"
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terramate-io/terramate/releases/download/v${TERRAMATE_VERSION}/checksums.txt"
       grep -F "terramate_${TERRAMATE_VERSION}_linux_x86_64.tar.gz" checksums.txt > tm.sha256
       sha256sum -c tm.sha256
@@ -129,7 +129,7 @@ variables:
       terramate version | grep -qxF "${TERRAMATE_VERSION}"
     - |
       # --- Terramantle CLI (pinned release) -----------------------------------
-      curl --proto '=https' --tlsv1.2 -LsSf \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
         "https://github.com/terramantle/terramantle-cli/releases/download/v${TERRAMANTLE_CLI_VERSION}/cli-installer.sh" | sh
       install -m 0755 "$HOME/.cargo/bin/terramantle" /usr/local/bin/terramantle
       terramantle --version
@@ -221,9 +221,9 @@ check:
       fi
       test -f "$CI_PROJECT_DIR/.tflint.hcl" || { echo "ERROR: .tflint.hcl missing at the repo root"; exit 1; }
       cd /tmp
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VERSION}/tflint_linux_amd64.zip"
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VERSION}/checksums.txt"
       grep -F "tflint_linux_amd64.zip" checksums.txt > tflint.sha256
       sha256sum -c tflint.sha256

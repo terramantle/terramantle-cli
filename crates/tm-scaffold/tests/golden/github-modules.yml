@@ -63,8 +63,8 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 -LsSf \
-            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.0/cli-installer.sh" | sh
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
+            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.1/cli-installer.sh" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - run: tofu fmt -check -recursive -no-color .
@@ -119,8 +119,8 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 -LsSf \
-            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.0/cli-installer.sh" | sh
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
+            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.1/cli-installer.sh" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Install terraform-docs
@@ -134,9 +134,9 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          curl --proto '=https' --tlsv1.2 -fsSLO \
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
             "https://github.com/terraform-docs/terraform-docs/releases/download/v${TFDOCS_VERSION}/terraform-docs-v${TFDOCS_VERSION}-linux-amd64.tar.gz"
-          curl --proto '=https' --tlsv1.2 -fsSLO \
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
             "https://github.com/terraform-docs/terraform-docs/releases/download/v${TFDOCS_VERSION}/terraform-docs-v${TFDOCS_VERSION}.sha256sum"
           grep -F "terraform-docs-v${TFDOCS_VERSION}-linux-amd64.tar.gz" \
             "terraform-docs-v${TFDOCS_VERSION}.sha256sum" > tfdocs.sha256

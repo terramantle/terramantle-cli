@@ -9,9 +9,9 @@
       fi
       test -f "$CI_PROJECT_DIR/.tflint.hcl" || { echo "ERROR: .tflint.hcl missing at the repo root"; exit 1; }
       cd /tmp
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VERSION}/tflint_linux_amd64.zip"
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VERSION}/checksums.txt"
       grep -F "tflint_linux_amd64.zip" checksums.txt > tflint.sha256
       sha256sum -c tflint.sha256

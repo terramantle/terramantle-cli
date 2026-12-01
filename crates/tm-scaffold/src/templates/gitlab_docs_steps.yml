@@ -4,9 +4,9 @@
       # hint when it is not. Installing it here is what makes that happen.
       set -eu
       cd /tmp
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terraform-docs/terraform-docs/releases/download/v${TFDOCS_VERSION}/terraform-docs-v${TFDOCS_VERSION}-linux-amd64.tar.gz"
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terraform-docs/terraform-docs/releases/download/v${TFDOCS_VERSION}/terraform-docs-v${TFDOCS_VERSION}.sha256sum"
       grep -F "terraform-docs-v${TFDOCS_VERSION}-linux-amd64.tar.gz" \
         "terraform-docs-v${TFDOCS_VERSION}.sha256sum" > tfdocs.sha256

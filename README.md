@@ -231,6 +231,11 @@ ci {
   nothing between jobs, so a plan over existing state shows its resources as
   gone and to be created again.
 
+`security_scan = false` (or `init --no-scan`) takes `--fail-on-atrisk` off the
+pipeline's `state publish` step. The lock files are still published and posture
+still shows in the portal; an at-risk provider just does not fail the run.
+Before 0.12.1 the field was accepted and changed nothing.
+
 > **0.11.0 changes the workspaces pipeline (template v3).** Plans are no longer
 > passed from the plan job to the apply job as a CI artifact: each is pushed to
 > the workspace's plan gate and pulled back, pinned to its sha-256 (see

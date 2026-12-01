@@ -56,7 +56,7 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 -LsSf \
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
             "{{CLI_INSTALLER_URL}}" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
@@ -87,7 +87,7 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 -LsSf \
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
             "{{CLI_INSTALLER_URL}}" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 {{DOCS_STEPS}}

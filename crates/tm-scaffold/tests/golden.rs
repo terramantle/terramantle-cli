@@ -44,6 +44,9 @@ fn variants() -> Vec<(&'static str, Manifest)> {
             auth,
             lint,
             docs,
+            // The "minimal" variant is the only one with lint off, so it doubles
+            // as the one with the posture gate off.
+            security_scan: lint,
             ..CiConfig::default()
         },
     };
@@ -126,7 +129,8 @@ fn variants() -> Vec<(&'static str, Manifest)> {
         ("github-workspaces-setup", with_setup(VcsProvider::Github)),
         ("gitlab-workspaces-setup", with_setup(VcsProvider::Gitlab)),
         // Everything optional switched off: proves a disabled feature leaves no
-        // trace rather than a commented-out stub.
+        // trace rather than a commented-out stub. `security_scan` is off here
+        // too, which is what takes `--fail-on-atrisk` off the publish step.
         (
             "github-workspaces-minimal",
             m(

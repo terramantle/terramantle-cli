@@ -88,9 +88,9 @@ variables:
     - |
       # --- OpenTofu (pinned + checksum verified) ------------------------------
       cd /tmp
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_amd64.zip"
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_SHA256SUMS"
       grep -F "tofu_${TOFU_VERSION}_linux_amd64.zip" "tofu_${TOFU_VERSION}_SHA256SUMS" > tofu.sha256
       sha256sum -c tofu.sha256
@@ -101,9 +101,9 @@ variables:
       # --- Terramate (pinned + checksum verified) -----------------------------
       # There is no official GitLab component; install from the release tarball.
       cd /tmp
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terramate-io/terramate/releases/download/v${TERRAMATE_VERSION}/terramate_${TERRAMATE_VERSION}_linux_x86_64.tar.gz"
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/terramate-io/terramate/releases/download/v${TERRAMATE_VERSION}/checksums.txt"
       grep -F "terramate_${TERRAMATE_VERSION}_linux_x86_64.tar.gz" checksums.txt > tm.sha256
       sha256sum -c tm.sha256
@@ -112,7 +112,7 @@ variables:
       terramate version | grep -qxF "${TERRAMATE_VERSION}"
     - |
       # --- Terramantle CLI (pinned release) -----------------------------------
-      curl --proto '=https' --tlsv1.2 -LsSf \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
         "https://github.com/terramantle/terramantle-cli/releases/download/v${TERRAMANTLE_CLI_VERSION}/cli-installer.sh" | sh
       install -m 0755 "$HOME/.cargo/bin/terramantle" /usr/local/bin/terramantle
       terramantle --version
@@ -429,5 +429,4 @@ publish:
         fi
       done < /tmp/all-stacks.txt
       [ "$missing" -eq 0 ]
-    # Exit 3 means the posture gate tripped on an at-risk provider.
-    - terramantle state publish --ci --fail-on-atrisk
+{{GITLAB_PUBLISH_STEP}}

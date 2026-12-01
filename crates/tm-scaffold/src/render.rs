@@ -532,7 +532,35 @@ fn conditional_blocks(m: &Manifest) -> Vec<(&'static str, String)> {
     }
     .to_string();
 
+    // ---- posture gate ---------------------------------------------------
+    //
+    // `state publish` always uploads the lock files; what `security_scan`
+    // switches is whether an at-risk provider FAILS the run. Until 0.12.1 the
+    // field was parsed, written back and read by nothing, so `--no-scan` and
+    // `security_scan = false` left the gate on.
+    let (gh_publish, gitlab_publish) = if m.ci.security_scan {
+        (
+            "        # Exit 3 means the posture gate tripped on an at-risk provider.\n\
+             \x20       run: terramantle state publish --ci --fail-on-atrisk\n",
+            "    # Exit 3 means the posture gate tripped on an at-risk provider.\n\
+             \x20   - terramantle state publish --ci --fail-on-atrisk\n",
+        )
+    } else {
+        (
+            "        # The posture gate is off (ci.security_scan = false): the lock files are\n\
+             \x20       # still published and posture still shows in the portal, but an at-risk\n\
+             \x20       # provider does not fail the run.\n\
+             \x20       run: terramantle state publish --ci\n",
+            "    # The posture gate is off (ci.security_scan = false): the lock files are\n\
+             \x20   # still published and posture still shows in the portal, but an at-risk\n\
+             \x20   # provider does not fail the run.\n\
+             \x20   - terramantle state publish --ci\n",
+        )
+    };
+
     vec![
+        ("GH_PUBLISH_STEP", gh_publish.to_string()),
+        ("GITLAB_PUBLISH_STEP", gitlab_publish.to_string()),
         ("AUTH_NOTE", auth_note),
         ("GH_OIDC_PERM", gh_oidc_perm),
         ("GH_BOT_ENV", gh_bot_env),

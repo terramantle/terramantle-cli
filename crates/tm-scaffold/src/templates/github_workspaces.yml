@@ -257,7 +257,7 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 -LsSf \
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
             "{{CLI_INSTALLER_URL}}" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
@@ -446,7 +446,7 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 -LsSf \
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
             "{{CLI_INSTALLER_URL}}" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
@@ -551,7 +551,7 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 -LsSf \
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
             "{{CLI_INSTALLER_URL}}" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
@@ -572,5 +572,4 @@ jobs:
           [ "$missing" -eq 0 ]
 
       - name: Publish lock files
-        # Exit 3 means the posture gate tripped on an at-risk provider.
-        run: terramantle state publish --ci --fail-on-atrisk
+{{GH_PUBLISH_STEP}}

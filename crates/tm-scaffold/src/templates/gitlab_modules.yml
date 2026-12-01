@@ -58,9 +58,9 @@ variables:
     - |
       # --- OpenTofu (pinned + checksum verified) ------------------------------
       cd /tmp
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_amd64.zip"
-      curl --proto '=https' --tlsv1.2 -fsSLO \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -fsSLO \
         "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_SHA256SUMS"
       grep -F "tofu_${TOFU_VERSION}_linux_amd64.zip" "tofu_${TOFU_VERSION}_SHA256SUMS" > tofu.sha256
       sha256sum -c tofu.sha256
@@ -69,7 +69,7 @@ variables:
       tofu version
     - |
       # --- Terramantle CLI (pinned release) -----------------------------------
-      curl --proto '=https' --tlsv1.2 -LsSf \
+      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
         "https://github.com/terramantle/terramantle-cli/releases/download/v${TERRAMANTLE_CLI_VERSION}/cli-installer.sh" | sh
       install -m 0755 "$HOME/.cargo/bin/terramantle" /usr/local/bin/terramantle
       terramantle --version
