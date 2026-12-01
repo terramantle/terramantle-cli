@@ -1526,6 +1526,15 @@ active and out of its trial. `null` when not bought.
     pub subscription: ::std::option::Option<BillingSubscription>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub tier: ::std::option::Option<Tier>,
+    /**Whether a checkout started now would carry the plan's free trial. `true` for an org
+that has never had a subscription start, including one whose only checkout was
+abandoned or whose first payment failed. `false` once a subscription has started,
+whatever became of it: `…/checkout` then sends a zero-day trial and the first charge
+is taken at checkout. It says nothing about whether the org is trialing now; that is
+`subscription.trial_ends_at`.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub trial_available: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub usage: ::std::option::Option<BillingStateUsage>,
 }
@@ -7541,11 +7550,32 @@ pub struct PlanVersionSummary {
     pub actor_type: ::std::option::Option<PlanVersionSummaryActorType>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub add_count: ::std::option::Option<i64>,
+    /**Unix ms at which the apply attributed to this plan wrote its state. `null` until one is. This is what the portal's "applied" mark on a plan reads.
+
+**What it does and does not say.** Terraform's state push does not name the plan it applied, so this is an attribution and not a proof. It rests on the one thing that is certain: terraform refuses a saved plan unless the state is exactly the one the plan was made against. So when an `OperationTypeApply` run writes state, it is attributed to the newest **main** plan (no `plan_ref`) that was pushed before the run took its lock and was made against the state the run started from - the same `prior_lineage` and `prior_serial`, the pair the plan gate compares. For a workspace with no state yet, that is a plan whose binary says it was planned against empty state.
+
+Never attributed: a pull request's plan (it is review-only; the pipeline plans again on the default branch), a render-only push that made no claim about its prior state, and an apply that took no lock. The limit: a `terraform apply` that planned afresh, with no saved plan, from the same state is attributed to the newest main plan made against it, although what it applied may differ.
+
+Decided once, at the run's first state push, and read from the run ledger - so it does not depend on the run still being among the entries the workspace's `/decisions` timeline returns. It is set as soon as the state is written, whether or not the lock was then released cleanly.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub applied_at: ::std::option::Option<i64>,
+    /**The `who` of the lock that apply held, as terraform sent it (`user@host`). Display only. `null` with `applied_at`, or when the lock carried none.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub applied_by: ::std::option::Option<::std::string::String>,
+    ///The state serial that apply wrote. `null` with `applied_at`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub applied_serial: ::std::option::Option<i64>,
     ///sha-256 of the redacted canonical plan JSON.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub attestation_hash: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub change_count: ::std::option::Option<i64>,
+    /**A link to the commit the plan was made from, for a plan pushed by CI. Built by the server at read time from `provenance` (`provider`, `repository`, `sha`) against a fixed host list - `github.com` and `gitlab.com` - so it is never taken from the token and never stored. `null` when `provenance.verified` is false (there is no signed repository to link to), when the provider is self-hosted, or when the repository or sha did not pass the charset check. It sits here, beside `provenance`, and not inside it: `provenance` is what a policy reads as `input.plan.provenance`, and that shape is a contract these display links are not part of.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub commit_url: ::std::option::Option<::std::string::String>,
     ///Epoch milliseconds.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub created_at: ::std::option::Option<i64>,
@@ -7594,6 +7624,10 @@ pub struct PlanVersionSummary {
     ///The plan's risk score (see `PlanRisk`). `null` on a version from before migration 153.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub risk_score: ::std::option::Option<i64>,
+    /**A link to the CI run that pushed the plan: a GitHub Actions run (`/actions/runs/<run_id>`) or a GitLab pipeline (`/-/pipelines/<pipeline_id>`). Built the same way and `null` under the same conditions as `commit_url`, and also when the token carried no run id.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub run_url: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub scan_status: ::std::option::Option<PlanScanStatus>,
     ///Changes touching a sensitive attribute (count only, never the value).
@@ -9182,6 +9216,29 @@ impl ::std::convert::TryFrom<::std::string::String> for PlatformFlagSource {
         value.parse()
     }
 }
+///`PlatformFleetAlarm`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct PlatformFleetAlarm {
+    /**The numbers `summary` was written from. Depends on the alarm:
+`provider_scan_stalled` carries `unanswered`, `open` and `last_completed_at` (`null`
+when nothing completed in the last 7 days); `scan_reaped:*` carries `reaped` (the count
+across this firing episode) and `last_reaped_at`; `supervisor_silent:*` carries
+`beat_age_ms`.
+*/
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub detail: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    ///Stable identifier. The contract; `title` and `summary` are prose and are not.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    ///When it started firing, ms since the epoch.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub since: ::std::option::Option<i64>,
+    ///One or two sentences with the numbers behind the alarm, as sent in the email.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+}
 ///`PlatformFleetDeadLetter`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct PlatformFleetDeadLetter {
@@ -9735,6 +9792,25 @@ pub struct PlatformFleetStuckRow {
 ///`PlatformFleetSummary`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct PlatformFleetSummary {
+    /**The alarms firing now. Empty when nothing is wrong.
+
+These are raised by the Worker's 15-minute `scan_stall_alarm` task and emailed to the
+operator inbox when one starts, once a day while it continues, and when it clears. They
+are computed on Cloudflare from D1 rather than in Grafana on purpose: Grafana runs on
+the cluster the scanners run on, so it cannot report that cluster stopping. From
+2026-11-06 no scan of any kind completed for 24 days and nothing said so.
+
+The list is as of the last evaluation, so it can be up to 15 minutes behind the other
+figures in this response, which are computed at `generated_at`.
+
+| `name` | Fires when |
+| --- | --- |
+| `provider_scan_stalled` | at least 3 provider scan jobs dispatched since the last completion are more than 2h old. The drain has also dropped to one canary job an hour; both read the same check. |
+| `scan_reaped:module`, `:state`, `:plan` | the 90-minute reaper failed a scan of that kind. Stays firing for 3h after the last one. |
+| `supervisor_silent:<queue_kind>` | that queue supervisor has not sent a heartbeat for 10 minutes. |
+*/
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub alarms: ::std::vec::Vec<PlatformFleetAlarm>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub dead_letters: ::std::vec::Vec<PlatformFleetSummaryDeadLettersItem>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -12178,7 +12254,18 @@ pub struct PlatformProvidersBacklogProvidersItem {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub versions: ::std::option::Option<i64>,
 }
-///`PlatformProvidersBacklogState`
+/**Scan and build states, derived with the drain's own rules so the report says what the
+drain will do.
+
+`rescan-due` is **not** "scanned a long time ago". A completed version is due a full rescan
+only when there is a reason to read its source tree again: a CVE refresh saw its tag move;
+its scan ran under a lower `PROVIDER_SCAN_EPOCH` than the one in force; or it is in use
+(locked by a workspace, downloaded in the last 30 days, or one of the three newest versions
+of a served provider) and its scan is older than `thresholds_ms.rescan_after`. A version
+nobody uses stays `scanned` however old the scan is, because nothing will rescan it on a
+timer. Its CVE findings are still refreshed weekly from the stored SBOM, which is not a
+scan state.
+*/
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -12284,6 +12371,9 @@ pub struct PlatformProvidersBacklogThresholdsMs {
     pub dispatch_stale: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub failed_retry: ::std::option::Option<i64>,
+    /**How old the scan of a version **in use** must be before it is `rescan-due` (30
+days). It does not apply to a version nobody uses.
+*/
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub rescan_after: ::std::option::Option<i64>,
 }
@@ -21461,7 +21551,8 @@ pub struct TimelineRunEntry {
     pub kind: TimelineRunEntryKind,
     ///Terraform operation, e.g. OperationTypeApply.
     pub operation: ::std::string::String,
-    ///The plan this apply was attested against.
+    /**The plan this apply is attributed to: the newest main plan made against the state the run started from. An attribution, not a proof - `PlanVersionSummary.applied_at` gives the rule and its limit. `null` for a run that is not an apply, pushed nothing, or matched no plan.
+*/
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_version_id: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]

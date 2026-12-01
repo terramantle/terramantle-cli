@@ -4609,6 +4609,7 @@
           "subscription",
           "pending_invoice_id",
           "has_subscription",
+          "trial_available",
           "addons",
           "entitlements",
           "onboarding_status"
@@ -4706,6 +4707,10 @@
           },
           "has_subscription": {
             "type": "boolean"
+          },
+          "trial_available": {
+            "type": "boolean",
+            "description": "Whether a checkout started now would carry the plan's free trial. `true` for an org\nthat has never had a subscription start, including one whose only checkout was\nabandoned or whose first payment failed. `false` once a subscription has started,\nwhatever became of it: `…/checkout` then sends a zero-day trial and the first charge\nis taken at checkout. It says nothing about whether the org is trialing now; that is\n`subscription.trial_ends_at`.\n"
           },
           "addons": {
             "type": "object",
@@ -5505,6 +5510,46 @@
               }
             ],
             "description": "Who and what produced the plan. `null` on a version from before migration 152."
+          },
+          "commit_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "A link to the commit the plan was made from, for a plan pushed by CI. Built by the server at read time from `provenance` (`provider`, `repository`, `sha`) against a fixed host list - `github.com` and `gitlab.com` - so it is never taken from the token and never stored. `null` when `provenance.verified` is false (there is no signed repository to link to), when the provider is self-hosted, or when the repository or sha did not pass the charset check. It sits here, beside `provenance`, and not inside it: `provenance` is what a policy reads as `input.plan.provenance`, and that shape is a contract these display links are not part of.\n",
+            "example": "https://github.com/acme/infra/commit/5f2c1e0d9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+          },
+          "run_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "A link to the CI run that pushed the plan: a GitHub Actions run (`/actions/runs/<run_id>`) or a GitLab pipeline (`/-/pipelines/<pipeline_id>`). Built the same way and `null` under the same conditions as `commit_url`, and also when the token carried no run id.\n",
+            "example": "https://github.com/acme/infra/actions/runs/9912345678"
+          },
+          "applied_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Unix ms at which the apply attributed to this plan wrote its state. `null` until one is. This is what the portal's \"applied\" mark on a plan reads.\n\n**What it does and does not say.** Terraform's state push does not name the plan it applied, so this is an attribution and not a proof. It rests on the one thing that is certain: terraform refuses a saved plan unless the state is exactly the one the plan was made against. So when an `OperationTypeApply` run writes state, it is attributed to the newest **main** plan (no `plan_ref`) that was pushed before the run took its lock and was made against the state the run started from - the same `prior_lineage` and `prior_serial`, the pair the plan gate compares. For a workspace with no state yet, that is a plan whose binary says it was planned against empty state.\n\nNever attributed: a pull request's plan (it is review-only; the pipeline plans again on the default branch), a render-only push that made no claim about its prior state, and an apply that took no lock. The limit: a `terraform apply` that planned afresh, with no saved plan, from the same state is attributed to the newest main plan made against it, although what it applied may differ.\n\nDecided once, at the run's first state push, and read from the run ledger - so it does not depend on the run still being among the entries the workspace's `/decisions` timeline returns. It is set as soon as the state is written, whether or not the lock was then released cleanly.\n"
+          },
+          "applied_serial": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The state serial that apply wrote. `null` with `applied_at`."
+          },
+          "applied_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `who` of the lock that apply held, as terraform sent it (`user@host`). Display only. `null` with `applied_at`, or when the lock carried none.\n"
           },
           "risk_score": {
             "type": [
@@ -8687,6 +8732,7 @@
         "title": "PlatformFleetSummary",
         "required": [
           "generated_at",
+          "alarms",
           "thresholds",
           "heartbeats",
           "in_flight",
@@ -8699,6 +8745,13 @@
         "properties": {
           "generated_at": {
             "type": "integer"
+          },
+          "alarms": {
+            "type": "array",
+            "description": "The alarms firing now. Empty when nothing is wrong.\n\nThese are raised by the Worker's 15-minute `scan_stall_alarm` task and emailed to the\noperator inbox when one starts, once a day while it continues, and when it clears. They\nare computed on Cloudflare from D1 rather than in Grafana on purpose: Grafana runs on\nthe cluster the scanners run on, so it cannot report that cluster stopping. From\n2026-11-06 no scan of any kind completed for 24 days and nothing said so.\n\nThe list is as of the last evaluation, so it can be up to 15 minutes behind the other\nfigures in this response, which are computed at `generated_at`.\n\n| `name` | Fires when |\n| --- | --- |\n| `provider_scan_stalled` | at least 3 provider scan jobs dispatched since the last completion are more than 2h old. The drain has also dropped to one canary job an hour; both read the same check. |\n| `scan_reaped:module`, `:state`, `:plan` | the 90-minute reaper failed a scan of that kind. Stays firing for 3h after the last one. |\n| `supervisor_silent:<queue_kind>` | that queue supervisor has not sent a heartbeat for 10 minutes. |\n",
+            "items": {
+              "$ref": "#/components/schemas/PlatformFleetAlarm"
+            }
           },
           "thresholds": {
             "type": "object",
@@ -8967,6 +9020,52 @@
                 "type": "integer"
               }
             }
+          }
+        }
+      },
+      "PlatformFleetAlarm": {
+        "type": "object",
+        "title": "PlatformFleetAlarm",
+        "required": [
+          "name",
+          "title",
+          "summary",
+          "since",
+          "detail"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Stable identifier. The contract; `title` and `summary` are prose and are not.",
+            "example": "provider_scan_stalled"
+          },
+          "title": {
+            "type": "string",
+            "example": "Provider scans are not completing"
+          },
+          "summary": {
+            "type": "string",
+            "description": "One or two sentences with the numbers behind the alarm, as sent in the email."
+          },
+          "since": {
+            "type": "integer",
+            "description": "When it started firing, ms since the epoch."
+          },
+          "detail": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The numbers `summary` was written from. Depends on the alarm:\n`provider_scan_stalled` carries `unanswered`, `open` and `last_completed_at` (`null`\nwhen nothing completed in the last 7 days); `scan_reaped:*` carries `reaped` (the count\nacross this firing episode) and `last_reaped_at`; `supervisor_silent:*` carries\n`beat_age_ms`.\n"
+          }
+        },
+        "example": {
+          "name": "provider_scan_stalled",
+          "title": "Provider scans are not completing",
+          "summary": "No provider scan has completed since 2026-11-06 14:37 UTC. 26 jobs dispatched since then and older than 2h never finished; 30 jobs still open. The drain has dropped to one canary job an hour and resumes by itself when a job completes.",
+          "since": 1796040000000,
+          "detail": {
+            "unanswered": 26,
+            "open": 30,
+            "last_completed_at": 1793975820000
           }
         }
       },
@@ -11203,6 +11302,7 @@
       "PlatformProvidersBacklogState": {
         "type": "string",
         "title": "PlatformProvidersBacklogState",
+        "description": "Scan and build states, derived with the drain's own rules so the report says what the\ndrain will do.\n\n`rescan-due` is **not** \"scanned a long time ago\". A completed version is due a full rescan\nonly when there is a reason to read its source tree again: a CVE refresh saw its tag move;\nits scan ran under a lower `PROVIDER_SCAN_EPOCH` than the one in force; or it is in use\n(locked by a workspace, downloaded in the last 30 days, or one of the three newest versions\nof a served provider) and its scan is older than `thresholds_ms.rescan_after`. A version\nnobody uses stays `scanned` however old the scan is, because nothing will rescan it on a\ntimer. Its CVE findings are still refreshed weekly from the stored SBOM, which is not a\nscan state.\n",
         "enum": [
           "never-scanned",
           "scan-failed",
@@ -11239,7 +11339,8 @@
             "description": "The drain's own thresholds the states were derived with.",
             "properties": {
               "rescan_after": {
-                "type": "integer"
+                "type": "integer",
+                "description": "How old the scan of a version **in use** must be before it is `rescan-due` (30\ndays). It does not apply to a version nobody uses.\n"
               },
               "failed_retry": {
                 "type": "integer"
@@ -17180,7 +17281,7 @@
           "plan_version_id": {
             "type": "string",
             "nullable": true,
-            "description": "The plan this apply was attested against."
+            "description": "The plan this apply is attributed to: the newest main plan made against the state the run started from. An attribution, not a proof - `PlanVersionSummary.applied_at` gives the rule and its limit. `null` for a run that is not an apply, pushed nothing, or matched no plan.\n"
           },
           "version_id": {
             "type": "string",
@@ -20145,7 +20246,7 @@
       "post": {
         "operationId": "runCronTask",
         "summary": "Run one scheduled task now and report what it queued (internal/operator)",
-        "description": "Runs a single `scheduled()` task on demand, by the same name the cron gives it, and\nreturns **the artefacts and versions it put on a queue**.\n\nExists because a deployed Worker's cron trigger cannot be fired: Cloudflare exposes no API\nfor it, and `wrangler dev --test-scheduled` reaches only a local Worker. Without this the\nchoices were to wait out the schedule or to reimplement the tick's \"what is due\" rules\noutside it — which is what `make provider-backlog-submit` does, and why that script has to\ntrack changes to those rules. This runs the cron's own code path.\n\n**The response's `queued` is the point.** The drains have always reported counts, which\nanswer \"did anything happen\" and not \"is the version I am waiting on in this dispatch\".\nOnly successfully-sent jobs are listed: a queue send that threw has had its rows flipped\nto `failed`, so including it would name work no scanner will pick up.\n\nCVE refreshes are counted in `result.refreshed` but deliberately **not** named in\n`queued`: that list answers \"what full scans did this tick start\", and a refresh re-reads\na version's stored SBOM rather than scanning anything new.\n\n**Runnable tasks** (404 lists them, with their schedules):\n\n| name | cron | queues |\n| --- | --- | --- |\n| `provider_artefact_populate` | `2-59/5 * * * *` | nothing — seeds version lists + markers |\n| `provider_scan_drain` | `2-59/5 * * * *` | provider scans (incl. patched trees) |\n| `provider_scan_reconcile` | `*/15 * * * *` | nothing — seeds markers the drain later dispatches |\n| `policy_rescan` | `*/15 * * * *` | module + state scans |\n\nThe two populate/seed tasks always return `queued: []`; that is correct, not a failure —\nthey create the work that `provider_scan_drain` later dispatches. For the full 5-minute\ntick, call `provider_artefact_populate` then `provider_scan_drain`, in that order.\n\nReference data and policy-bundle reconciliation are **not** here: they have their own\nendpoints. Neither are the reapers (time-based — running one early does nothing) or\n`auto_patch`, which fans builds out across the cluster and keeps its deliberate,\ndry-run-by-default operator path in `make provider-backlog-submit`.\n\nSafe to re-run — every task is guarded against duplicate work by its markers, `queued_at`\nstamps and inflight indexes. But a second call soon after the first queues LESS, because\nthe first consumed the due set; an empty `queued` means nothing was due.\n\nScope is **all-tenant**, like the other internal operator routes.\n",
+        "description": "Runs a single `scheduled()` task on demand, by the same name the cron gives it, and\nreturns **the artefacts and versions it put on a queue**.\n\nExists because a deployed Worker's cron trigger cannot be fired: Cloudflare exposes no API\nfor it, and `wrangler dev --test-scheduled` reaches only a local Worker. Without this the\nchoices were to wait out the schedule or to reimplement the tick's \"what is due\" rules\noutside it — which is what `make provider-backlog-submit` does, and why that script has to\ntrack changes to those rules. This runs the cron's own code path.\n\n**The response's `queued` is the point.** The drains have always reported counts, which\nanswer \"did anything happen\" and not \"is the version I am waiting on in this dispatch\".\nOnly successfully-sent jobs are listed: a queue send that threw has had its rows flipped\nto `failed`, so including it would name work no scanner will pick up.\n\nCVE refreshes are counted in `result.refreshed` but deliberately **not** named in\n`queued`: that list answers \"what full scans did this tick start\", and a refresh re-reads\na version's stored SBOM rather than scanning anything new.\n\n**Runnable tasks** (404 lists them, with their schedules):\n\n| name | cron | queues |\n| --- | --- | --- |\n| `provider_artefact_populate` | `2-59/5 * * * *` | nothing — seeds version lists + markers |\n| `provider_scan_drain` | `2-59/5 * * * *` | provider scans (incl. patched trees) |\n| `provider_scan_reconcile` | `*/15 * * * *` | nothing — seeds markers the drain later dispatches |\n| `policy_rescan` | `*/15 * * * *` | module + state scans |\n\nThe two populate/seed tasks always return `queued: []`; that is correct, not a failure —\nthey create the work that `provider_scan_drain` later dispatches. For the full 5-minute\ntick, call `provider_artefact_populate` then `provider_scan_drain`, in that order.\n\nReference data and policy-bundle reconciliation are **not** here: they have their own\nendpoints. Neither are the reapers (time-based — running one early does nothing) or\n`auto_patch`, which fans builds out across the cluster and keeps its deliberate,\ndry-run-by-default operator path in `make provider-backlog-submit`.\n\nSafe to re-run — every task is guarded against duplicate work by its markers, `queued_at`\nstamps and inflight indexes. But a second call soon after the first queues LESS, because\nthe first consumed the due set; an empty `queued` means nothing was due.\n\n`provider_scan_drain` is bound by the same two limits as its cron, so a manual run can\nnever start more than the schedule would have:\n\n- **The brake.** While the `PROVIDER_SCAN_DRAIN_ENABLED` flag is `\"0\"` the task queues\n  nothing and `result` is `{ skipped: \"drain_disabled\", jobs: 0, versions: 0 }`. This is a\n  `200`, not an error: the task ran and correctly did nothing. The billing tasks do not\n  consult their flag on a manual run; this one does, because the brake is set precisely to\n  guarantee nothing new reaches the scan fleet (an incident, or a provider purge, which\n  requires it).\n- **Admission.** It dispatches only into the gap between the provider scan jobs already\n  open and `PROVIDER_SCAN_MAX_OPEN` (default 30), and at most one job an hour while the\n  fleet is stalled — jobs dispatched and none completing. `result.admission` says what it\n  was allowed (`depth`, `limit`, `slots`, `stalled`) and `result.deferred` how many due\n  jobs it held back. A short `queued` with `deferred` above zero means the fleet is full,\n  not that little was due; the held work stays in the backlog (`result.remaining`).\n\nScope is **all-tenant**, like the other internal operator routes.\n",
         "tags": [
           "Internal — Build Pipeline"
         ],
@@ -20272,8 +20373,15 @@
                       "rescan": 0
                     },
                     "refreshed": 0,
-                    "subrequests": 9,
-                    "truncated": false
+                    "subrequests": 11,
+                    "truncated": false,
+                    "admission": {
+                      "depth": 4,
+                      "limit": 30,
+                      "slots": 26,
+                      "stalled": false
+                    },
+                    "deferred": 0
                   },
                   "queued": [
                     {
@@ -21986,7 +22094,7 @@
       "post": {
         "operationId": "startCheckout",
         "summary": "Author the checkout session the inline frame opens",
-        "description": "Creates (or reuses) the org's Dodo **customer** with the business details, then a Dodo\n**checkout session** for the chosen product, and returns its URL. The browser opens it with\nthe inline checkout SDK inside the portal; Dodo collects the card. The billing address and\nthe business name are sent by the server from the details; nothing about the product or the\norg is sent by the browser.\n\n**The business details are required**, on every purchase path: the legal entity, the\ninvoice \"send to\" address, and the billing address (street, city, postcode, country). Dodo's\nPDF names them, our own receipt and invoice emails print them, and the Dodo customer is\ncreated once per org from them (its `name` is the business, its `email` the invoice\naddress). A missing field is a `400 invalid_billing_details` whose `message` names it. They\ncan be edited later with `PATCH …/billing/details`.\n\n**The tier does not change here.** It moves when Dodo's `subscription.active` arrives at\nthe webhook, so poll `GET …/billing` after the frame reports success.\n\n**Enterprise** is annual only (`cycle` defaults to `year` for it, and `month` is a `422`)\nand carries a 30-day trial on the product, so the first charge lands when the trial ends.\n\n**Add-ons** ride on the same session as Dodo add-ons attached to the plan product, priced\nfor the chosen plan and cycle (each offer is its own Dodo add-on); the onboarding package\ndoes not (see `BillingAddonsBody.onboarding`). An add-on the plan does not offer on that\ncycle is a `422 not_offered`. Today only Enterprise offers any.\n\nOwner or `is_billing_admin` only. A personal org cannot be upgraded. `409\nhas_subscription` means use `…/change-plan`. `503 catalog_unconfigured` means the Dodo\ncatalog has not been built for this environment, or lacks a product for a requested add-on\n(`make dodo-configure`).\n",
+        "description": "Creates (or reuses) the org's Dodo **customer** with the business details, then a Dodo\n**checkout session** for the chosen product, and returns its URL. The browser opens it with\nthe inline checkout SDK inside the portal; Dodo collects the card. The billing address and\nthe business name are sent by the server from the details; nothing about the product or the\norg is sent by the browser.\n\n**The business details are required**, on every purchase path: the legal entity, the\ninvoice \"send to\" address, and the billing address (street, city, postcode, country). Dodo's\nPDF names them, our own receipt and invoice emails print them, and the Dodo customer is\ncreated once per org from them (its `name` is the business, its `email` the invoice\naddress). A missing field is a `400 invalid_billing_details` whose `message` names it. They\ncan be edited later with `PATCH …/billing/details`.\n\n**The tier does not change here.** It moves when Dodo's `subscription.active` arrives at\nthe webhook, so poll `GET …/billing` after the frame reports success.\n\n**Enterprise** is annual only (`cycle` defaults to `year` for it, and `month` is a `422`).\n\n**Every plan carries a free trial** (30 days, set on each plan's Dodo product from the\ncatalog). The checkout still collects a card; it authorises nothing and the first charge\nlands when the trial ends. The trial is for an org's **first** subscription only: an org\nthat has had one (it was cancelled or it expired) is sent to Dodo with an explicit\nzero-day trial and is charged at checkout, because otherwise cancelling before each trial\nends and buying again would never reach a charge. A checkout that was abandoned, or whose\nfirst payment failed, used nothing and is still offered the trial. `GET …/billing` says\nwhich case applies in `trial_available`, by the same test.\n\n**Add-ons** ride on the same session as Dodo add-ons attached to the plan product, priced\nfor the chosen plan and cycle (each offer is its own Dodo add-on); the onboarding package\ndoes not (see `BillingAddonsBody.onboarding`). An add-on the plan does not offer on that\ncycle is a `422 not_offered`. Today only Enterprise offers any.\n\nOwner or `is_billing_admin` only. A personal org cannot be upgraded. `409\nhas_subscription` means use `…/change-plan`. `503 catalog_unconfigured` means the Dodo\ncatalog has not been built for this environment, or lacks a product for a requested add-on\n(`make dodo-configure`).\n",
         "tags": [
           "Billing"
         ],
@@ -27502,7 +27610,7 @@
       "get": {
         "operationId": "listPlatformFlags",
         "summary": "Every runtime flag, its effective value and where it came from",
-        "description": "Reads nothing destructive and is not audited. `effective` is the decision the worker is\nmaking right now: a boolean for an `enabled` flag, the parsed integer for\n`PROVIDER_BUILD_MAX_QUEUED`.\n\n`source` says which layer won — `override` (a row), `env` (the deploy) or `unset` (neither,\nso the registered default applies). `env_value` is always reported so an operator can see\nwhat removing the override would give them, which is the question they actually have.\n",
+        "description": "Reads nothing destructive and is not audited. `effective` is the decision the worker is\nmaking right now: a boolean for an `enabled` flag, the parsed integer for a `number` one.\n\nThe `number` flags, and what an empty value means for each:\n\n| Flag | `\"\"` or unset | `\"0\"` |\n| --- | --- | --- |\n| `PROVIDER_BUILD_MAX_QUEUED` | 15 | dispatch no builds |\n| `PROVIDER_SCAN_MAX_OPEN` | 30 | dispatch no provider scans |\n| `PROVIDER_SCAN_EPOCH` | 0 | 0 |\n\n`PROVIDER_SCAN_MAX_OPEN` is the ceiling on provider scan jobs dispatched and unfinished;\nthe drain dispatches only into the gap beneath it. `PROVIDER_SCAN_EPOCH` is the scanner\ntooling generation: every completed provider scan records the value in force, and\n**raising** it makes every served version scanned under a lower value due a full rescan.\nIt is not a brake and lowering it does nothing; raise it only after the scanner image whose\nresults differ is live, because a scan that completes after the change is recorded under\nthe new value whichever image ran it.\n\n`source` says which layer won — `override` (a row), `env` (the deploy) or `unset` (neither,\nso the registered default applies). `env_value` is always reported so an operator can see\nwhat removing the override would give them, which is the question they actually have.\n",
         "tags": [
           "Internal — Platform Operator"
         ],
@@ -27567,7 +27675,7 @@
       "put": {
         "operationId": "setPlatformFlag",
         "summary": "Override a flag at runtime",
-        "description": "Writes the override row. `value` is the **raw string**, parsed exactly as the env var is, so\n`\"0\"` and `\"1\"` keep their meanings — and for `PROVIDER_BUILD_MAX_QUEUED`, `\"\"` means the\ndefault of 15 while `\"0\"` means dispatch nothing. That distinction is why the column is TEXT\nand why this takes a string rather than a boolean.\n\n**`reason` is required.** A brake with no reason is one nobody dares lift later, because the\nperson who set it is the only one who knows what it was for. It is recorded on the row and\nin the audit event.\n\n**A value the flag's own parser would reject is refused** with 400 `bad_value`. A boolean\nflag takes only `\"0\"` or `\"1\"`: `\"true\"`, `\"yes\"` and `\"on\"` all read as OFF through a\n`!== '1'` gate, so accepting them would leave an operator believing they had enabled\nsomething.\n",
+        "description": "Writes the override row. `value` is the **raw string**, parsed exactly as the env var is, so\n`\"0\"` and `\"1\"` keep their meanings — and for `PROVIDER_BUILD_MAX_QUEUED`, `\"\"` means the\ndefault of 15 while `\"0\"` means dispatch nothing. That distinction is why the column is TEXT\nand why this takes a string rather than a boolean. The other `number` flags follow the same\nrule with their own defaults; the table on the list operation has them.\n\n**`reason` is required.** A brake with no reason is one nobody dares lift later, because the\nperson who set it is the only one who knows what it was for. It is recorded on the row and\nin the audit event.\n\n**A value the flag's own parser would reject is refused** with 400 `bad_value`. A boolean\nflag takes only `\"0\"` or `\"1\"`: `\"true\"`, `\"yes\"` and `\"on\"` all read as OFF through a\n`!== '1'` gate, so accepting them would leave an operator believing they had enabled\nsomething.\n",
         "tags": [
           "Internal — Platform Operator"
         ],
