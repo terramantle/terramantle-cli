@@ -295,7 +295,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.1/cli-installer.sh" | sh
+            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.2/cli-installer.sh" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Init, validate, plan
@@ -555,7 +555,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.1/cli-installer.sh" | sh
+            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.2/cli-installer.sh" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Download the plan digests
@@ -604,6 +604,14 @@ jobs:
         env:
           BASE: ${{ needs.discover.outputs.base }}
           ALL: ${{ needs.discover.outputs.all }}
+          # `terramate run` asks the REMOTE whether main has moved
+          # since this checkout. The checkout holds no credentials
+          # (persist-credentials: false), so on a private repo the question
+          # itself fails and nothing is applied. It is also the wrong guard
+          # here: what is applied is the plan made from this exact commit,
+          # pinned by its digest, and a state that has moved since is refused
+          # by the plan gate when the plan is pulled.
+          TM_DISABLE_SAFEGUARDS: git-out-of-sync
         run: |
           set -euo pipefail
           eval "$(terramantle auth env --terraform)"
@@ -660,7 +668,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.1/cli-installer.sh" | sh
+            "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.2/cli-installer.sh" | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Every stack has a committed lock file

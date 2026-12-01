@@ -496,6 +496,14 @@ jobs:
         env:
           BASE: ${{ needs.discover.outputs.base }}
           ALL: ${{ needs.discover.outputs.all }}
+          # `terramate run` asks the REMOTE whether {{DEFAULT_BRANCH}} has moved
+          # since this checkout. The checkout holds no credentials
+          # (persist-credentials: false), so on a private repo the question
+          # itself fails and nothing is applied. It is also the wrong guard
+          # here: what is applied is the plan made from this exact commit,
+          # pinned by its digest, and a state that has moved since is refused
+          # by the plan gate when the plan is pulled.
+          TM_DISABLE_SAFEGUARDS: git-out-of-sync
         run: |
           set -euo pipefail
           eval "$(terramantle auth env --terraform)"
