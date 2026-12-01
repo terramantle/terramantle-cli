@@ -112,8 +112,20 @@ variables:
       terramate version | grep -qxF "${TERRAMATE_VERSION}"
     - |
       # --- Terramantle CLI (pinned release) -----------------------------------
-      curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-        "https://github.com/terramantle/terramantle-cli/releases/download/v${TERRAMANTLE_CLI_VERSION}/cli-installer.sh" | sh
+      # The whole install is retried, not only this download: the installer
+      # script fetches the binary with a curl of its own, which has no retry,
+      # and GitHub's release downloads answer the odd request with an error.
+      installed=0
+      for attempt in 1 2 3 4 5; do
+        if curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
+          "https://github.com/terramantle/terramantle-cli/releases/download/v${TERRAMANTLE_CLI_VERSION}/cli-installer.sh" | sh \
+          && [ -x "$HOME/.cargo/bin/terramantle" ]; then
+          installed=1; break
+        fi
+        echo "WARNING: Terramantle CLI install failed (attempt $attempt of 5); retrying"
+        sleep $((attempt * 5))
+      done
+      [ "$installed" = "1" ] || { echo "ERROR: could not install the Terramantle CLI"; exit 1; }
       install -m 0755 "$HOME/.cargo/bin/terramantle" /usr/local/bin/terramantle
       terramantle --version
     - cd "$CI_PROJECT_DIR"

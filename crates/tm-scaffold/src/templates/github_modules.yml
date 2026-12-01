@@ -56,8 +56,19 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-            "{{CLI_INSTALLER_URL}}" | sh
+          # The whole install is retried, not only this download: the installer
+          # script fetches the binary with a curl of its own, which has no retry,
+          # and GitHub's release downloads answer the odd request with an error.
+          installed=0
+          for attempt in 1 2 3 4 5; do
+            if curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
+              "{{CLI_INSTALLER_URL}}" | sh; then
+              installed=1; break
+            fi
+            echo "::warning::Terramantle CLI install failed (attempt $attempt of 5); retrying"
+            sleep $((attempt * 5))
+          done
+          [ "$installed" = "1" ] || { echo "::error::could not install the Terramantle CLI"; exit 1; }
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - run: tofu fmt -check -recursive -no-color .
@@ -87,8 +98,19 @@ jobs:
       - name: Install the Terramantle CLI
         run: |
           set -euo pipefail
-          curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-            "{{CLI_INSTALLER_URL}}" | sh
+          # The whole install is retried, not only this download: the installer
+          # script fetches the binary with a curl of its own, which has no retry,
+          # and GitHub's release downloads answer the odd request with an error.
+          installed=0
+          for attempt in 1 2 3 4 5; do
+            if curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
+              "{{CLI_INSTALLER_URL}}" | sh; then
+              installed=1; break
+            fi
+            echo "::warning::Terramantle CLI install failed (attempt $attempt of 5); retrying"
+            sleep $((attempt * 5))
+          done
+          [ "$installed" = "1" ] || { echo "::error::could not install the Terramantle CLI"; exit 1; }
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 {{DOCS_STEPS}}
       - name: Publish changed modules
