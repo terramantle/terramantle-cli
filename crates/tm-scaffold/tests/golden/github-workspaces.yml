@@ -295,7 +295,7 @@ jobs:
           installed=0
           for attempt in 1 2 3 4 5; do
             if curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.3/cli-installer.sh" | sh; then
+              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.4/cli-installer.sh" | sh; then
               installed=1; break
             fi
             echo "::warning::Terramantle CLI install failed (attempt $attempt of 5); retrying"
@@ -567,7 +567,7 @@ jobs:
           installed=0
           for attempt in 1 2 3 4 5; do
             if curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.3/cli-installer.sh" | sh; then
+              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.4/cli-installer.sh" | sh; then
               installed=1; break
             fi
             echo "::warning::Terramantle CLI install failed (attempt $attempt of 5); retrying"
@@ -646,12 +646,28 @@ jobs:
           #
           # tfplan must be gitignored or Terramate's git-untracked safeguard
           # aborts the run before the first stack.
+          #
+          # ONE TOKEN PER STACK. The token is what authenticates the state write
+          # at the END of an apply, and a GitHub OIDC token lasts five minutes.
+          # Minted once for this step, it expires part-way through the stacks -
+          # and by then that apply has changed the infrastructure and can
+          # neither save its state nor release its lock. So each stack mints its
+          # own just before it starts. One apply that outlives its token still
+          # ends that way: keep a stack small enough to apply inside the token's
+          # life.
+          cat > "$RUNNER_TEMP/apply-stack.sh" <<'EOS'
+          set -euo pipefail
+          creds="$(terramantle auth env --terraform)"
+          eval "$creds"
+          echo "::add-mask::$TF_HTTP_PASSWORD"
+          exec tofu apply -input=false -lock-timeout=300s -no-color tfplan
+          EOS
           if [ "$ALL" = "1" ]; then
             terramate run -- tofu init -input=false -no-color
-            terramate run -- tofu apply -input=false -lock-timeout=300s -no-color tfplan
+            terramate run -- bash "$RUNNER_TEMP/apply-stack.sh"
           else
             terramate run --changed --git-change-base "$BASE" -- tofu init -input=false -no-color
-            terramate run --changed --git-change-base "$BASE" -- tofu apply -input=false -lock-timeout=300s -no-color tfplan
+            terramate run --changed --git-change-base "$BASE" -- bash "$RUNNER_TEMP/apply-stack.sh"
           fi
           # No -auto-approve: it is ignored when a saved plan is supplied, since
           # passing the plan file IS the approval.
@@ -692,7 +708,7 @@ jobs:
           installed=0
           for attempt in 1 2 3 4 5; do
             if curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.3/cli-installer.sh" | sh; then
+              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.4/cli-installer.sh" | sh; then
               installed=1; break
             fi
             echo "::warning::Terramantle CLI install failed (attempt $attempt of 5); retrying"

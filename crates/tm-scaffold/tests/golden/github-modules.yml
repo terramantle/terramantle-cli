@@ -69,7 +69,7 @@ jobs:
           installed=0
           for attempt in 1 2 3 4 5; do
             if curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.3/cli-installer.sh" | sh; then
+              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.4/cli-installer.sh" | sh; then
               installed=1; break
             fi
             echo "::warning::Terramantle CLI install failed (attempt $attempt of 5); retrying"
@@ -136,7 +136,7 @@ jobs:
           installed=0
           for attempt in 1 2 3 4 5; do
             if curl --proto '=https' --tlsv1.2 --retry 5 --retry-all-errors -LsSf \
-              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.3/cli-installer.sh" | sh; then
+              "https://github.com/terramantle/terramantle-cli/releases/download/v0.12.4/cli-installer.sh" | sh; then
               installed=1; break
             fi
             echo "::warning::Terramantle CLI install failed (attempt $attempt of 5); retrying"
