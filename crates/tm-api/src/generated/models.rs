@@ -2023,6 +2023,18 @@ pub struct CheckoutSession {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub session_id: ::std::option::Option<::std::string::String>,
 }
+///`ClaimOrgDomainResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ClaimOrgDomainResponse {
+    ///The domain as stored, lower-cased.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub domain: ::std::option::Option<::std::string::String>,
+    ///People already signed up with the domain who were added by this claim.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub members_added: ::std::option::Option<u64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok: ::std::option::Option<bool>,
+}
 ///How many resources of one class the plan creates, updates, destroys and replaces. For "goes away", add `destroyed` and `replaced`.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct ClassCounts {
@@ -2769,9 +2781,9 @@ pub struct Event {
     ///Made by the producer. Sending the same id twice stores one event.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub id: ::std::option::Option<EventId>,
-    ///When it happened, in epoch milliseconds.
+    ///When it happened, in epoch milliseconds. At most the end of the year 9999, which is as far as a written date goes.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub occurred_at: ::std::option::Option<u64>,
+    pub occurred_at: ::std::option::Option<i64>,
     ///The organisation the event belongs to. Null for a platform event, which no customer sees. An operator event carries the organisation it was about, when there was one.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub org_id: ::std::option::Option<EventOrgId>,
@@ -7244,6 +7256,18 @@ pub struct ListNotificationDestinationsResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub webhooks_allowed: ::std::option::Option<bool>,
 }
+///`ListNotificationStreamRequestsResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ListNotificationStreamRequestsResponse {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub requests: ::std::vec::Vec<NotificationStreamRequest>,
+}
+///`ListNotificationStreamSetAsideResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ListNotificationStreamSetAsideResponse {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub records: ::std::vec::Vec<NotificationStreamSetAside>,
+}
 ///`ListOrgMembersResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct ListOrgMembersResponse {
@@ -8654,7 +8678,12 @@ the whole event on the organisation's own event bus in Azure or AWS.
     pub name: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub org_id: ::std::option::Option<::std::string::String>,
-    /**Where an event bus destination sends, beyond `url`. `null` for every other format.
+    /**How a SIEM or event bus is getting on. `null` for a webhook, whose events are each
+delivered on their own.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub stream: ::std::option::Option<NotificationStream>,
+    /**Where a SIEM or event bus sends, beyond `url`, and how. `null` for a webhook.
 Nothing in it is a secret.
 */
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -8794,15 +8823,21 @@ impl ::std::convert::TryFrom<::std::string::String> for NotificationDestinationK
         value.parse()
     }
 }
-/**Where an event bus destination sends, beyond `url`. `null` for every other format.
+/**Where a SIEM or event bus sends, beyond `url`, and how. `null` for a webhook.
 Nothing in it is a secret.
 */
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(untagged)]
 pub enum NotificationDestinationTarget {
+    NotificationSiemTarget(NotificationSiemTarget),
     NotificationEventGridTarget(NotificationEventGridTarget),
     NotificationEventBridgeTarget(NotificationEventBridgeTarget),
     Null,
+}
+impl ::std::convert::From<NotificationSiemTarget> for NotificationDestinationTarget {
+    fn from(value: NotificationSiemTarget) -> Self {
+        Self::NotificationSiemTarget(value)
+    }
 }
 impl ::std::convert::From<NotificationEventGridTarget>
 for NotificationDestinationTarget {
@@ -8822,8 +8857,8 @@ pub struct NotificationDestinationWithSecret {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub destination: ::std::option::Option<NotificationDestination>,
     /**The signing secret, `whsec_...`. Shown in this response and never again. `null` for
-a Slack, Teams, Event Grid or EventBridge destination, which Terramantle does not
-sign.
+a Slack, Teams, Event Grid, EventBridge or Microsoft Sentinel destination, which
+Terramantle does not sign.
 */
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub secret: ::std::option::Option<::std::string::String>,
@@ -9194,6 +9229,452 @@ for NotificationFederationAzureAudience {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+///`NotificationHeaderInput`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationHeaderInput {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<NotificationHeaderInputName>,
+    ///Never returned. On a change, leave it out to keep the stored value.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<NotificationHeaderInputValue>,
+}
+///`NotificationHeaderInputName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct NotificationHeaderInputName(::std::string::String);
+impl ::std::ops::Deref for NotificationHeaderInputName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<NotificationHeaderInputName> for ::std::string::String {
+    fn from(value: NotificationHeaderInputName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for NotificationHeaderInputName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationHeaderInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NotificationHeaderInputName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for NotificationHeaderInputName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///Never returned. On a change, leave it out to keep the stored value.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct NotificationHeaderInputValue(::std::string::String);
+impl ::std::ops::Deref for NotificationHeaderInputValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<NotificationHeaderInputValue> for ::std::string::String {
+    fn from(value: NotificationHeaderInputValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for NotificationHeaderInputValue {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 4096usize {
+            return Err("longer than 4096 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationHeaderInputValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NotificationHeaderInputValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for NotificationHeaderInputValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`ocsf` only. How the OCSF records are laid out in a request.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationSiemEncoding {
+    #[serde(rename = "json_lines")]
+    JsonLines,
+    #[serde(rename = "json_array")]
+    JsonArray,
+    #[serde(rename = "splunk_hec")]
+    SplunkHec,
+    #[serde(rename = "sentinel")]
+    Sentinel,
+}
+impl ::std::fmt::Display for NotificationSiemEncoding {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::JsonLines => f.write_str("json_lines"),
+            Self::JsonArray => f.write_str("json_array"),
+            Self::SplunkHec => f.write_str("splunk_hec"),
+            Self::Sentinel => f.write_str("sentinel"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationSiemEncoding {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "json_lines" => Ok(Self::JsonLines),
+            "json_array" => Ok(Self::JsonArray),
+            "splunk_hec" => Ok(Self::SplunkHec),
+            "sentinel" => Ok(Self::Sentinel),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationSiemEncoding {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NotificationSiemEncoding {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::default::Default for NotificationSiemEncoding {
+    fn default() -> Self {
+        NotificationSiemEncoding::JsonLines
+    }
+}
+///`NotificationSiemTarget`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationSiemTarget {
+    ///`sentinel` only. Not a secret.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client_id: ::std::option::Option<::std::string::String>,
+    ///`sentinel` only.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub dcr_id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub encoding: ::std::option::Option<NotificationSiemEncoding>,
+    ///The headers' names, and when each value was set (epoch milliseconds). Never a value.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub headers: ::std::vec::Vec<NotificationSiemTargetHeadersItem>,
+    ///`sentinel` only.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub stream_name: ::std::option::Option<::std::string::String>,
+    ///`sentinel` only. Not a secret.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenant_id: ::std::option::Option<::std::string::String>,
+}
+///`NotificationSiemTargetHeadersItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationSiemTargetHeadersItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub set_at: ::std::option::Option<i64>,
+}
+///`NotificationStream`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationStream {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub failing_since: ::std::option::Option<i64>,
+    /**`credentials`: it answered 401 or 403, or AWS or Entra refused the sign-in.
+`settings`: the address or the records' layout is wrong for it. `down`: it is failing,
+busy or cannot be reached. `ours`: a fault at Terramantle, which nobody at the
+organisation can mend and nobody there is emailed about. `plan`: the plan has no audit
+streaming. `last_error` on the destination says more.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub failure: ::std::option::Option<NotificationStreamFailure>,
+    ///`null` unless it is failing.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_attempt_at: ::std::option::Option<i64>,
+    ///Records it refused while accepting others.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub set_aside: ::std::option::Option<i64>,
+    /**`up_to_date`: everything stored has been accepted. `sending`: records are waiting and
+the last attempt was accepted. `failing`: the last attempt was not. `paused`: an admin
+switched it off, and it will carry on from where it stopped.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub state: ::std::option::Option<NotificationStreamState>,
+    ///Records stored and not yet accepted, counted to 10,000.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub waiting: ::std::option::Option<i64>,
+    ///There are more than `waiting` says.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub waiting_capped: ::std::option::Option<bool>,
+    ///When the oldest of them was stored.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub waiting_since: ::std::option::Option<i64>,
+}
+/**`credentials`: it answered 401 or 403, or AWS or Entra refused the sign-in.
+`settings`: the address or the records' layout is wrong for it. `down`: it is failing,
+busy or cannot be reached. `ours`: a fault at Terramantle, which nobody at the
+organisation can mend and nobody there is emailed about. `plan`: the plan has no audit
+streaming. `last_error` on the destination says more.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationStreamFailure {
+    #[serde(rename = "credentials")]
+    Credentials,
+    #[serde(rename = "settings")]
+    Settings,
+    #[serde(rename = "down")]
+    Down,
+    #[serde(rename = "ours")]
+    Ours,
+    #[serde(rename = "plan")]
+    Plan,
+}
+impl ::std::fmt::Display for NotificationStreamFailure {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Credentials => f.write_str("credentials"),
+            Self::Settings => f.write_str("settings"),
+            Self::Down => f.write_str("down"),
+            Self::Ours => f.write_str("ours"),
+            Self::Plan => f.write_str("plan"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationStreamFailure {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "credentials" => Ok(Self::Credentials),
+            "settings" => Ok(Self::Settings),
+            "down" => Ok(Self::Down),
+            "ours" => Ok(Self::Ours),
+            "plan" => Ok(Self::Plan),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationStreamFailure {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NotificationStreamFailure {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`NotificationStreamRequest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationStreamRequest {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub accepted: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub duration_ms: ::std::option::Option<i64>,
+    ///Terramantle's own sentence. Never the destination's response body.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub error: ::std::option::Option<::std::string::String>,
+    ///What the request carried as `Terramantle-Batch-Id`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub records: ::std::option::Option<i64>,
+    ///`null` when there was no answer.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<i64>,
+    ///It carried the test record: an admin asked for a test, or the stream was finding out whether a refusal was about one record or about everything.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub test: ::std::option::Option<bool>,
+}
+///`NotificationStreamSetAside`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationStreamSetAside {
+    ///When it was refused.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub error: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub event_id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub event_type: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub occurred_at: ::std::option::Option<i64>,
+    ///It has been asked for again and not sent yet.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub resending: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<::std::string::String>,
+}
+/**`up_to_date`: everything stored has been accepted. `sending`: records are waiting and
+the last attempt was accepted. `failing`: the last attempt was not. `paused`: an admin
+switched it off, and it will carry on from where it stopped.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationStreamState {
+    #[serde(rename = "up_to_date")]
+    UpToDate,
+    #[serde(rename = "sending")]
+    Sending,
+    #[serde(rename = "failing")]
+    Failing,
+    #[serde(rename = "paused")]
+    Paused,
+}
+impl ::std::fmt::Display for NotificationStreamState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::UpToDate => f.write_str("up_to_date"),
+            Self::Sending => f.write_str("sending"),
+            Self::Failing => f.write_str("failing"),
+            Self::Paused => f.write_str("paused"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationStreamState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "up_to_date" => Ok(Self::UpToDate),
+            "sending" => Ok(Self::Sending),
+            "failing" => Ok(Self::Failing),
+            "paused" => Ok(Self::Paused),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationStreamState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NotificationStreamState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`NotificationStreamTest`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationStreamTest {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub accepted: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub duration_ms: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub error: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<i64>,
 }
 ///Minimal acknowledgement for an action with nothing to return.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -9726,12 +10207,13 @@ pub struct OrgExposureCoverageExternalModulesItem {
 pub struct OrgExposureFilters {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub cve: ::std::option::Option<::std::string::String>,
+    ///Null when `cve` was given, because no severity was filtered out.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub min_severity: ::std::option::Option<OrgExposureFiltersMinSeverity>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub workspace: ::std::option::Option<::std::string::String>,
 }
-///`OrgExposureFiltersMinSeverity`
+///Null when `cve` was given, because no severity was filtered out.
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -10564,7 +11046,9 @@ impl<'de> ::serde::Deserialize<'de> for OrgMemberIsBillingAdmin {
 ///`OrgSummary`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 pub struct OrgSummary {
-    ///Email domain whose new sign-ups join this org automatically.
+    /**Email domain whose people join this org as readers automatically, or `null`. Other orgs
+may claim the same domain. See `POST /api/orgs/{orgId}/claim-domain`.
+*/
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub claimed_domain: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -12762,9 +13246,9 @@ pub struct PlatformAuditTenantEvent {
     ///Made by the producer. Sending the same id twice stores one event.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub id: ::std::option::Option<PlatformAuditTenantEventId>,
-    ///When it happened, in epoch milliseconds.
+    ///When it happened, in epoch milliseconds. At most the end of the year 9999, which is as far as a written date goes.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub occurred_at: ::std::option::Option<u64>,
+    pub occurred_at: ::std::option::Option<i64>,
     ///`null` for a platform event, which belongs to no organisation.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub org: ::std::option::Option<PlatformAuditTenantEventOrg>,
@@ -23529,12 +24013,10 @@ with an explicit `scanned` flag are on the detail route's `versions[]`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct ProviderBuildFlowResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub flow: ::std::option::Option<ProviderFlowState>,
+    pub flow: ::std::option::Option<ProviderBuildProgress>,
     ///`null` ⇒ no build has ever been attempted for this version.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub job_id: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub requested_by_org: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub triggered_at: ::std::option::Option<Timestamp>,
 }
@@ -23630,6 +24112,97 @@ impl ::std::convert::TryFrom<&str> for ProviderBuildOutcomeStatus {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for ProviderBuildOutcomeStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+/**How far a build has got. It says nothing about how a build is done or why one failed: the
+pipeline's steps, its workflow and its errors name Terramantle's own systems, and are on
+the operator console only.
+*/
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderBuildProgress {
+    /**`none`: no build was ever asked for. `not_published`: it ended without publishing this
+version. `unknown`: it could not be looked up just now, which is not the same as
+`queued`.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub phase: ::std::option::Option<ProviderBuildProgressPhase>,
+    ///When this was last observed, epoch milliseconds.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<i64>,
+}
+/**`none`: no build was ever asked for. `not_published`: it ended without publishing this
+version. `unknown`: it could not be looked up just now, which is not the same as
+`queued`.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ProviderBuildProgressPhase {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "queued")]
+    Queued,
+    #[serde(rename = "building")]
+    Building,
+    #[serde(rename = "published")]
+    Published,
+    #[serde(rename = "not_published")]
+    NotPublished,
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+impl ::std::fmt::Display for ProviderBuildProgressPhase {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::None => f.write_str("none"),
+            Self::Queued => f.write_str("queued"),
+            Self::Building => f.write_str("building"),
+            Self::Published => f.write_str("published"),
+            Self::NotPublished => f.write_str("not_published"),
+            Self::Unknown => f.write_str("unknown"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProviderBuildProgressPhase {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "none" => Ok(Self::None),
+            "queued" => Ok(Self::Queued),
+            "building" => Ok(Self::Building),
+            "published" => Ok(Self::Published),
+            "not_published" => Ok(Self::NotPublished),
+            "unknown" => Ok(Self::Unknown),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProviderBuildProgressPhase {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProviderBuildProgressPhase {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -23747,102 +24320,15 @@ pub struct ProviderFindingInput {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub tool: ::std::option::Option<::std::string::String>,
 }
-/**Derived pipeline state for one build: the current phase, the step timeline and any failure.
-
-`unknown` is a real, meaningful value: it means the workflow engine could not be reached.
-It is never reported as `queued`, because "we cannot see it" and "it is waiting" are
-different facts.
-*/
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
-pub struct ProviderFlowState {
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub attempt: ::std::option::Option<i64>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub error_message: ::std::option::Option<::std::string::String>,
-    ///Current phase, or `unknown` when the engine is unreachable.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub phase: ::std::option::Option<::std::string::String>,
-    ///Where this state came from.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub source: ::std::option::Option<ProviderFlowStateSource>,
-    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
-    pub steps: ::std::vec::Vec<
-        ::serde_json::Map<::std::string::String, ::serde_json::Value>,
-    >,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub updated_at: ::std::option::Option<i64>,
-}
-///Where this state came from.
-#[derive(
-    ::serde::Deserialize,
-    ::serde::Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd
-)]
-pub enum ProviderFlowStateSource {
-    #[serde(rename = "snapshot")]
-    Snapshot,
-    #[serde(rename = "argo_live")]
-    ArgoLive,
-    #[serde(rename = "argo_archive")]
-    ArgoArchive,
-}
-impl ::std::fmt::Display for ProviderFlowStateSource {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        match *self {
-            Self::Snapshot => f.write_str("snapshot"),
-            Self::ArgoLive => f.write_str("argo_live"),
-            Self::ArgoArchive => f.write_str("argo_archive"),
-        }
-    }
-}
-impl ::std::str::FromStr for ProviderFlowStateSource {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        match value {
-            "snapshot" => Ok(Self::Snapshot),
-            "argo_live" => Ok(Self::ArgoLive),
-            "argo_archive" => Ok(Self::ArgoArchive),
-            _ => Err("invalid value".into()),
-        }
-    }
-}
-impl ::std::convert::TryFrom<&str> for ProviderFlowStateSource {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        value.parse()
-    }
-}
-impl ::std::convert::TryFrom<::std::string::String> for ProviderFlowStateSource {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        value.parse()
-    }
-}
 ///`ProviderFlowSummary`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct ProviderFlowSummary {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub flow: ::std::option::Option<ProviderFlowState>,
+    pub flow: ::std::option::Option<ProviderBuildProgress>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub job_id: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub namespace: ::std::option::Option<::std::string::String>,
-    ///What triggered the build — an operator action, the auto-patch scheduler, or the build cron.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub requested_via: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub triggered_at: ::std::option::Option<Timestamp>,
     #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
@@ -25243,6 +25729,15 @@ pub struct RegistryErrorsErrorsItem {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub title: ::std::option::Option<::std::string::String>,
 }
+///`ReleaseOrgDomainResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ReleaseOrgDomainResponse {
+    ///The domain released; `null` when none was claimed.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub domain: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok: ::std::option::Option<bool>,
+}
 /**Cross-workspace forced-replacement rollup for one provider (M5). `workspaces` is where this provider forces a delete+create in a recent plan; `blast_radius_ workspace_count` is how many workspaces use the provider at all.
 */
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -25288,6 +25783,12 @@ pub struct RescanAllModuleVersionsResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub ok: ::std::option::Option<bool>,
     ///Versions enqueued.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub queued: ::std::option::Option<i64>,
+}
+///`ResendNotificationStreamSetAsideResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ResendNotificationStreamSetAsideResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub queued: ::std::option::Option<i64>,
 }
@@ -27979,12 +28480,6 @@ otherwise.
     )]
     pub providers_v1: ::std::option::Option<::std::string::String>,
 }
-///`TestNotificationDestinationResponse`
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
-pub struct TestNotificationDestinationResponse {
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub delivery_id: ::std::option::Option<::std::string::String>,
-}
 ///Billing tier. Drives every quota in `QuotaExceeded`.
 #[derive(
     ::serde::Deserialize,
@@ -28852,6 +29347,12 @@ impl ::std::convert::TryFrom<::std::string::String> for TokenScope {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+///`TryNotificationStreamNowResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct TryNotificationStreamNowResponse {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub destination: ::std::option::Option<NotificationDestination>,
 }
 ///`UpdateBillingDetailsResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]

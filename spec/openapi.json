@@ -1968,11 +1968,16 @@
                 ]
               },
               "min_severity": {
-                "type": "string",
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "enum": [
                   "critical",
-                  "high"
-                ]
+                  "high",
+                  null
+                ],
+                "description": "Null when `cve` was given, because no severity was filtered out."
               },
               "workspace": {
                 "type": [
@@ -2684,7 +2689,8 @@
           "occurred_at": {
             "type": "integer",
             "minimum": 0,
-            "description": "When it happened, in epoch milliseconds."
+            "maximum": 253402300799999,
+            "description": "When it happened, in epoch milliseconds. At most the end of the year 9999, which is as far as a written date goes."
           },
           "org_id": {
             "type": [
@@ -5014,7 +5020,8 @@
           "event_types",
           "format",
           "all_events",
-          "target"
+          "target",
+          "stream"
         ],
         "properties": {
           "id": {
@@ -5105,8 +5112,11 @@
             "description": "It receives every event the organisation can see, whatever `event_types` says."
           },
           "target": {
-            "description": "Where an event bus destination sends, beyond `url`. `null` for every other format.\nNothing in it is a secret.\n",
+            "description": "Where a SIEM or event bus sends, beyond `url`, and how. `null` for a webhook.\nNothing in it is a secret.\n",
             "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotificationSiemTarget"
+              },
               {
                 "$ref": "#/components/schemas/NotificationEventGridTarget"
               },
@@ -5117,6 +5127,304 @@
                 "type": "null"
               }
             ]
+          },
+          "stream": {
+            "description": "How a SIEM or event bus is getting on. `null` for a webhook, whose events are each\ndelivered on their own.\n",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotificationStream"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "NotificationSiemEncoding": {
+        "type": "string",
+        "title": "NotificationSiemEncoding",
+        "enum": [
+          "json_lines",
+          "json_array",
+          "splunk_hec",
+          "sentinel"
+        ],
+        "default": "json_lines",
+        "description": "`ocsf` only. How the OCSF records are laid out in a request."
+      },
+      "NotificationHeaderInput": {
+        "type": "object",
+        "title": "NotificationHeaderInput",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 4096,
+            "writeOnly": true,
+            "description": "Never returned. On a change, leave it out to keep the stored value."
+          }
+        }
+      },
+      "NotificationSiemTarget": {
+        "type": "object",
+        "title": "NotificationSiemTarget",
+        "required": [
+          "encoding",
+          "headers"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "encoding": {
+            "$ref": "#/components/schemas/NotificationSiemEncoding"
+          },
+          "headers": {
+            "type": "array",
+            "description": "The headers' names, and when each value was set (epoch milliseconds). Never a value.",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "set_at"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "set_at": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "dcr_id": {
+            "type": "string",
+            "description": "`sentinel` only."
+          },
+          "stream_name": {
+            "type": "string",
+            "description": "`sentinel` only."
+          },
+          "tenant_id": {
+            "type": "string",
+            "description": "`sentinel` only. Not a secret."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "`sentinel` only. Not a secret."
+          }
+        }
+      },
+      "NotificationStream": {
+        "type": "object",
+        "title": "NotificationStream",
+        "required": [
+          "state",
+          "waiting",
+          "waiting_capped",
+          "waiting_since",
+          "failure",
+          "failing_since",
+          "next_attempt_at",
+          "set_aside"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "up_to_date",
+              "sending",
+              "failing",
+              "paused"
+            ],
+            "description": "`up_to_date`: everything stored has been accepted. `sending`: records are waiting and\nthe last attempt was accepted. `failing`: the last attempt was not. `paused`: an admin\nswitched it off, and it will carry on from where it stopped.\n"
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "Records stored and not yet accepted, counted to 10,000."
+          },
+          "waiting_capped": {
+            "type": "boolean",
+            "description": "There are more than `waiting` says."
+          },
+          "waiting_since": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "When the oldest of them was stored."
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "credentials",
+              "settings",
+              "down",
+              "ours",
+              "plan",
+              null
+            ],
+            "description": "`credentials`: it answered 401 or 403, or AWS or Entra refused the sign-in.\n`settings`: the address or the records' layout is wrong for it. `down`: it is failing,\nbusy or cannot be reached. `ours`: a fault at Terramantle, which nobody at the\norganisation can mend and nobody there is emailed about. `plan`: the plan has no audit\nstreaming. `last_error` on the destination says more.\n"
+          },
+          "failing_since": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "next_attempt_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "`null` unless it is failing."
+          },
+          "set_aside": {
+            "type": "integer",
+            "description": "Records it refused while accepting others."
+          }
+        }
+      },
+      "NotificationStreamRequest": {
+        "type": "object",
+        "title": "NotificationStreamRequest",
+        "required": [
+          "id",
+          "at",
+          "records",
+          "accepted",
+          "status",
+          "error",
+          "duration_ms",
+          "test"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "What the request carried as `Terramantle-Batch-Id`."
+          },
+          "at": {
+            "type": "integer"
+          },
+          "records": {
+            "type": "integer"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "`null` when there was no answer."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Terramantle's own sentence. Never the destination's response body."
+          },
+          "duration_ms": {
+            "type": "integer"
+          },
+          "test": {
+            "type": "boolean",
+            "description": "It carried the test record: an admin asked for a test, or the stream was finding out whether a refusal was about one record or about everything."
+          }
+        }
+      },
+      "NotificationStreamSetAside": {
+        "type": "object",
+        "title": "NotificationStreamSetAside",
+        "required": [
+          "event_id",
+          "event_type",
+          "at",
+          "status",
+          "error",
+          "resending",
+          "summary",
+          "occurred_at"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer",
+            "description": "When it was refused."
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resending": {
+            "type": "boolean",
+            "description": "It has been asked for again and not sent yet."
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurred_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "NotificationStreamTest": {
+        "type": "object",
+        "title": "NotificationStreamTest",
+        "required": [
+          "accepted",
+          "status",
+          "error",
+          "duration_ms"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration_ms": {
+            "type": "integer"
           }
         }
       },
@@ -5258,7 +5566,7 @@
               "string",
               "null"
             ],
-            "description": "The signing secret, `whsec_...`. Shown in this response and never again. `null` for\na Slack, Teams, Event Grid or EventBridge destination, which Terramantle does not\nsign.\n"
+            "description": "The signing secret, `whsec_...`. Shown in this response and never again. `null` for\na Slack, Teams, Event Grid, EventBridge or Microsoft Sentinel destination, which\nTerramantle does not sign.\n"
           }
         }
       },
@@ -5825,7 +6133,7 @@
               "string",
               "null"
             ],
-            "description": "Email domain whose new sign-ups join this org automatically."
+            "description": "Email domain whose people join this org as readers automatically, or `null`. Other orgs\nmay claim the same domain. See `POST /api/orgs/{orgId}/claim-domain`.\n"
           },
           "is_personal": {
             "type": "integer",
@@ -17857,59 +18165,34 @@
           }
         }
       },
-      "ProviderFlowState": {
+      "ProviderBuildProgress": {
         "type": "object",
-        "title": "ProviderFlowState",
-        "description": "Derived pipeline state for one build: the current phase, the step timeline and any failure.\n\n`unknown` is a real, meaningful value: it means the workflow engine could not be reached.\nIt is never reported as `queued`, because \"we cannot see it\" and \"it is waiting\" are\ndifferent facts.\n",
+        "title": "ProviderBuildProgress",
+        "description": "How far a build has got. It says nothing about how a build is done or why one failed: the\npipeline's steps, its workflow and its errors name Terramantle's own systems, and are on\nthe operator console only.\n",
         "required": [
-          "phase"
+          "phase",
+          "updated_at"
         ],
-        "additionalProperties": true,
+        "additionalProperties": false,
         "properties": {
           "phase": {
             "type": "string",
-            "description": "Current phase, or `unknown` when the engine is unreachable.",
-            "examples": [
-              "queued",
-              "running",
-              "succeeded",
-              "failed",
-              "unknown"
-            ]
-          },
-          "steps": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": true
-            }
-          },
-          "error_message": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "attempt": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "source": {
-            "type": "string",
-            "description": "Where this state came from.",
             "enum": [
-              "snapshot",
-              "argo_live",
-              "argo_archive"
-            ]
+              "none",
+              "queued",
+              "building",
+              "published",
+              "not_published",
+              "unknown"
+            ],
+            "description": "`none`: no build was ever asked for. `not_published`: it ended without publishing this\nversion. `unknown`: it could not be looked up just now, which is not the same as\n`queued`.\n"
           },
           "updated_at": {
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "When this was last observed, epoch milliseconds."
           }
         }
       },
@@ -17922,7 +18205,6 @@
           "type",
           "version",
           "upstream",
-          "requested_via",
           "triggered_at",
           "flow"
         ],
@@ -17942,15 +18224,11 @@
           "upstream": {
             "type": "string"
           },
-          "requested_via": {
-            "type": "string",
-            "description": "What triggered the build — an operator action, the auto-patch scheduler, or the build cron."
-          },
           "triggered_at": {
             "$ref": "#/components/schemas/Timestamp"
           },
           "flow": {
-            "$ref": "#/components/schemas/ProviderFlowState"
+            "$ref": "#/components/schemas/ProviderBuildProgress"
           }
         }
       },
@@ -17969,12 +18247,6 @@
             ],
             "description": "`null` ⇒ no build has ever been attempted for this version."
           },
-          "requested_by_org": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "triggered_at": {
             "oneOf": [
               {
@@ -17986,7 +18258,7 @@
             ]
           },
           "flow": {
-            "$ref": "#/components/schemas/ProviderFlowState"
+            "$ref": "#/components/schemas/ProviderBuildProgress"
           }
         }
       },
@@ -20814,7 +21086,7 @@
           {
             "name": "min_severity",
             "in": "query",
-            "description": "A known-exploited provider finding is included whatever its severity.",
+            "description": "A known-exploited provider finding is included whatever its severity. Ignored with `cve`: a vulnerability asked for by name is found whatever its severity.",
             "schema": {
               "type": "string",
               "enum": [
@@ -24336,7 +24608,7 @@
       "get": {
         "operationId": "listNotificationEvents",
         "summary": "List the events the caller can be told about",
-        "description": "The event types the caller may choose to be emailed about, with what they get now.\n\n**What comes back depends on the caller's role.** A `reader` or `member` gets the few\ntypes they may choose and their own setting for each. An `admin` and above gets every\ntype an organisation can see, and for each one `recipients` (who in the organisation is\nemailed, by address) and `destinations` (the ids of the webhooks subscribed), plus the\norganisation's `destinations` in full. An admin can see who receives an event. They\ncannot change it for them.\n\nA type the caller is sent whatever their role is listed too, with `mandatory: true`: a\nbilling contact who is a `member` is still told that the organisation was deleted.\n\n**`mine`** is the caller's own setting. `enabled` with `chosen: false` is a default for\ntheir role; `chosen: true` is something they set. `mandatory: true` cannot be changed:\n\"organisation deleted\" always goes to owners and admins. `min_severity` is the least\nsevere event they are emailed about, used by the scan types: by default an owner or admin\nhears about a scan only when it finds something `critical`. `mine` is `null` for a token\nor a pipeline, which is nobody's inbox.\n\n**`webhooks_allowed`** is whether the plan includes webhooks, and **`streaming_allowed`**\nwhether it includes a webhook that sends OCSF, for admins; both `null` for everyone\nelse, to whom they do not apply.\n\nBilling emails are not here. They go to the billing contacts, through their own list.\n",
+        "description": "The event types the caller may choose to be emailed about, with what they get now.\n\n**What comes back depends on the caller's role.** A `member` gets the few\ntypes they may choose and their own setting for each. A `reader` gets an empty list: they\nare not emailed about events, and a choice saved while they had another role is not used\n(`PUT /email` answers `422 not_allowed`). An `admin` and above gets every\ntype an organisation can see, and for each one `recipients` (who in the organisation is\nemailed, by address) and `destinations` (the ids of the webhooks subscribed), plus the\norganisation's `destinations` in full. An admin can see who receives an event. They\ncannot change it for them.\n\nA type the caller is sent whatever their role is listed too, with `mandatory: true`: a\nbilling contact who is a `member` or a `reader` is still told that the organisation was\ndeleted.\n\n**`mine`** is the caller's own setting. `enabled` with `chosen: false` is a default for\ntheir role; `chosen: true` is something they set. `mandatory: true` cannot be changed:\n\"organisation deleted\" always goes to owners and admins. `min_severity` is the least\nsevere event they are emailed about, used by the scan types: by default an owner or admin\nhears about a scan only when it finds something `critical`. `mine` is `null` for a token\nor a pipeline, which is nobody's inbox.\n\n**`webhooks_allowed`** is whether the plan includes webhooks, and **`streaming_allowed`**\nwhether it includes a webhook that sends OCSF, for admins; both `null` for everyone\nelse, to whom they do not apply.\n\nBilling emails are not here. They go to the billing contacts, through their own list.\n",
         "tags": [
           "Notifications"
         ],
@@ -24599,7 +24871,7 @@
       "post": {
         "operationId": "createNotificationDestination",
         "summary": "Add a webhook",
-        "description": "Admins and above, a human sign-in, on a plan that includes webhooks (Team and above;\n`402 plan_required` otherwise).\n\n**The signing secret is returned here, once.** It is stored sealed with a key the API\ndoes not hold, so nothing can return it again; lose it and the only remedy is to replace\nit. Each delivery carries `Terramantle-Signature: t=<unix seconds>,v1=<hex>`, where the\nhex is HMAC-SHA256 of `<t>.<body>` with the secret. Verify it, and refuse a `t` that is\nmore than a few minutes old.\n\n**The URL** must be `https` on the standard port, name a host (not an IP address) that is\nreachable from the internet and is not one of Terramantle's own, and carry no user name\nor password. `422 invalid_url` says which rule it broke. The rules are applied again at\neach delivery, and a redirect is never followed.\n\n`event_types` are the types to send; only types an organisation can see are accepted\n(`422 unknown_event_type`). **`all_events: true`** sends every event the organisation\ncan see, whatever `event_types` says, including types added to Terramantle later. That is\nthe setting for a SIEM: one that is sent a list of types stops hearing about the platform\nthe first time a type is added. At most ten webhooks an organisation (`409\ntoo_many_destinations`).\n\n**`format`** is what the body is, and each delivery says it in `Terramantle-Format`.\n\n- `json` (the default): Terramantle's own event, as a notification. It leaves out where\n  the request came from, the sign-in subject and a token's client id.\n- `ocsf`: the same event as one [OCSF](https://schema.ocsf.io) 1.10.0 record\n  (`Terramantle-Format: ocsf/1.10.0`). **This is the audit export, so the record is\n  whole**: the source address, the request, the sign-in subject. API Activity (6003) for\n  everything a request did, with the security control profile's action and disposition\n  on a policy decision; Scan Activity (6007) for a scan. `metadata.event_code` is the\n  Terramantle event type, which is the stable thing to match a rule on, and what OCSF has\n  no field for is in `unmapped`, the event's own `detail` included. Needs a plan with\n  audit streaming, Business and above: `402 plan_required` with `feature:\n  audit_streaming` otherwise.\n\n- `slack`: a message in a Slack channel. The URL is a Slack incoming webhook\n  (`https://hooks.slack.com/services/...`). The body is Slack's own: a `text` line and\n  Block Kit `blocks`.\n- `teams`: a message in a Microsoft Teams channel. The URL is the one a Teams Workflows\n  webhook gives (\"When a Teams webhook request is received\"). The body is one Adaptive\n  Card. The older Office 365 connector webhooks were retired by Microsoft in May 2026.\n\nA message in a channel says what the email about the same event says, and like the\n`json` format it is a notification: it leaves out where the request came from. Neither\nproduct checks the signature, so for these two the URL itself is the secret: `secret` is\n`null` in the response that creates one, and `rotate-secret` is refused (`422\nnot_signed`). Change one to `json` or `ocsf` later and `rotate-secret` is how its signing\nsecret is first seen. Both are on the plans that have webhooks.\n\n- `eventgrid`: the event as a [CloudEvent](https://cloudevents.io) 1.0 on an Azure Event\n  Grid topic (`Terramantle-Format: cloudevents/1.0`).\n- `eventbridge`: the event on an Amazon EventBridge bus in the organisation's own AWS\n  account.\n\n**The two event buses are audit streaming, like `ocsf`**: they carry the whole event,\nwith the source address and the sign-in subject, and need the same plan (`402\nplan_required`, `feature: audit_streaming`). Neither is signed by Terramantle, because\neach bus authenticates its sender its own way: `secret` is `null` and `rotate-secret` is\nrefused, as for Slack and Teams. A destination's `target` says where it sends.\n\n**Event Grid** takes `url`, the topic's endpoint, and **one of two ways to\nauthenticate**: `access_key`, one of the topic's access keys, or `tenant_id` and\n`client_id`, an identity in the organisation's own Microsoft Entra tenant, with no\nsecret stored at all (below). `target.auth` says which a destination uses: `key` or\n`federated`. The kind of topic is read from the URL, because the two take a different\nrequest:\n\n| Topic | `url` | What is sent | With a key | With an identity |\n| --- | --- | --- | --- | --- |\n| custom | `https://<topic>.<region>-1.eventgrid.azure.net/api/events` | a list holding the one CloudEvent | `aeg-sas-key` | `Authorization: Bearer` |\n| namespace | `https://<namespace>.<region>-1.eventgrid.azure.net/topics/<topic>` (with or without `:publish`) | the one CloudEvent | `Authorization: SharedAccessKey` | `Authorization: Bearer` |\n\nThe request is the same in both modes but for that one header.\n\nThe host must be `*.eventgrid.azure.net`, so a key is never sent to a host that merely\nhas the right path; anything else is `422 invalid_url`, and the message says what a\ntopic endpoint looks like. A query on the URL (an `api-version`, usually) is dropped: the\nversion decides what the body must be, so it is Terramantle's to choose, and the URL is\nstored and returned without it. **The access key is write-only.** It is stored sealed\nwith a key this API does not hold; no response returns it, no event or log carries it,\nand `target.has_access_key` is all that says one is there. To replace it, `PATCH` a new\n`access_key`. `422 invalid_access_key` when it is missing, empty or over 512 characters.\n**A custom topic must be created with the CloudEvents v1.0 input schema.** One created\nwith the default Event Grid schema answers `400` to every delivery, and the delivery log\nsays so. In a rule, match on the CloudEvent's `type`, `dev.terramantle.<event type>`.\n\n**Event Grid with no stored secret (`tenant_id` and `client_id`).** An access key is a\nlong-lived secret of the customer's that Terramantle would have to hold. This mode holds\nnone: the customer's tenant trusts Terramantle as an identity provider, as an AWS\naccount does for EventBridge, and **the customer ends access from their own side** by\ndeleting the federated credential or the role assignment. It is also the only mode that\nworks for a topic with local authentication disabled (`local_auth_enabled = false`,\n`disableLocalAuth`), which refuses every access key. In Azure, before the first\ndelivery:\n\n1. Make an identity: a user-assigned managed identity, or an app registration.\n   `tenant_id` is the tenant it is in and `client_id` is its client id. Both are GUIDs\n   (`422 invalid_tenant_id`, `422 invalid_client_id`), both are given together, and\n   neither is a secret: they are returned in `target`.\n2. Give it a **federated credential** with issuer `federation.issuer`, subject\n   `federation.subject` and audience `federation.azure_audience` (all three are in\n   `GET .../notifications/destinations`).\n3. Give it the **EventGrid Data Sender** role on the topic.\n\nWith a user-assigned managed identity:\n\n```sh\naz identity federated-credential create --name terramantle \\\n  --identity-name terramantle-events --resource-group my-rg \\\n  --issuer https://registry.terramantle.dev/federation \\\n  --subject org:7c9e6679-7425-40de-944b-e07fc1f90ae7 \\\n  --audiences api://AzureADTokenExchange\naz role assignment create \\\n  --assignee-object-id <the identity's principal id> \\\n  --assignee-principal-type ServicePrincipal \\\n  --role \"EventGrid Data Sender\" --scope <the topic's resource id>\n```\n\nThe role is assigned to the identity's **principal id** (its object id), which is not\nthe client id given to Terramantle; naming the principal type lets the assignment be\nmade for an identity created a moment ago. **This is the set-up that was tested against\na real tenant on 2026-12-22, with a user-assigned managed identity, for a custom topic\nwith access keys disabled and a namespace topic.**\n\nWith an app registration the exchange is the same and only the set-up differs: the\ncredential goes on the application, and the role on its service principal. This variant\nhas not been tested against a real tenant.\n\n```sh\naz ad app federated-credential create --id <the application's client id> --parameters '{\n  \"name\": \"terramantle\",\n  \"issuer\": \"https://registry.terramantle.dev/federation\",\n  \"subject\": \"org:7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"audiences\": [\"api://AzureADTokenExchange\"]\n}'\naz role assignment create \\\n  --assignee-object-id <the service principal's object id> \\\n  --assignee-principal-type ServicePrincipal \\\n  --role \"EventGrid Data Sender\" --scope <the topic's resource id>\n```\n\nAt delivery Terramantle signs a five-minute token for the organisation, Microsoft Entra\nexchanges it for an access token for the identity, and the event is published with that\ntoken. The access token is kept in memory until shortly before it expires and is never\nstored or logged.\n\n**Warning: the federated credential's subject MUST be `federation.subject`, exactly.**\nThe issuer and the audience are the same for every organisation on Terramantle; only the\nsubject says which one a token is for. Entra matches issuer, subject and audience\n**exactly and case-sensitively**, with no wildcard, so a credential cannot trust \"any\nTerramantle organisation\" by accident; but one whose subject is another organisation's\nlets **that** organisation name this identity in a destination of its own and publish\nto this topic. Copy the subject, do not retype it. As with AWS, the subject is the\norganisation and nothing narrower: any Event Grid destination any admin of this\norganisation creates can sign in as an identity that trusts it, so give the identity\nthe one role on the one topic and nothing else.\n\nThings to know:\n\n- **A new credential or role assignment can take minutes to work.** Entra can refuse a\n  credential made moments ago, and a role assignment can take up to ten minutes to reach\n  Event Grid, and each is refused exactly as one that does not exist. So an event is not\n  lost to a set-up that was merely new: for a delivery's first three attempts (at once,\n  a minute later, five minutes after that) either refusal is tried again, with the\n  reason in the delivery log, and it is final from the fourth, about half an hour in. A\n  destination is not switched off by its first few deliveries. **A test is one attempt\n  and shows the refusal at once**, so a test straight after setting up may fail and\n  pass a few minutes later; the delivery log says which of the two was refused.\n- **Deleting the credential is not instant; removing the role is.** Removing the\n  federated credential (or the identity) stops Microsoft Entra issuing NEW tokens at\n  once, but a token already issued cannot be revoked and stays usable until it expires.\n  Terramantle holds one for at most fifteen minutes, whatever lifetime Entra gave it,\n  so that is the longest it can go on publishing after the credential is gone. Event\n  Grid checks the role on every publish: **to cut access off at once, remove the role\n  assignment on the topic.**\n- **Exactly one mode.** `access_key` together with either id is `422\n  invalid_access_key`. One id without the other is `422` naming the one missing.\n- Sovereign clouds (Azure Government, Azure operated by 21Vianet) are not supported:\n  the sign-in host and the audience are the public cloud's.\n\n**EventBridge** takes no URL and **no secret**. Give `role_arn`, an IAM role in the\norganisation's account, and `event_bus_arn`, the bus (a classic bus in the `aws`\npartition; the region is read from its ARN). **The role and the bus must be in the same\nAWS account**: a bus in another account is not supported yet, and is refused (`422\ninvalid_event_bus_arn`) because the check that tells a missing bus from a working one\nhas not been proven across accounts. Terramantle is an OpenID Connect issuer\n(`/federation/.well-known/openid-configuration`): at delivery it signs a five-minute\ntoken for the organisation, exchanges it with AWS STS for temporary credentials for the\nrole, and calls `PutEvents`. Before the first delivery, in AWS: create an IAM OIDC\nprovider for `federation.issuer` with audience `federation.audience`, and give the role\nthe trust policy below (all three values are in `GET .../notifications/destinations`).\n`422 invalid_role_arn` and `422 invalid_event_bus_arn` for an ARN that is not one.\n\n**Warning: the trust policy MUST check that `sub` equals `federation.subject`.** The\nissuer and the audience are the same for every organisation on Terramantle; only `sub`\nsays which one a token is for. A policy that checks only `aud` lets **any Terramantle\norganisation with audit streaming** name this role in a destination of its own and put\nevents on this bus. The condition keys are the issuer without `https://`, path\nincluded, then `:aud` and `:sub`:\n\n```json\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [{\n    \"Effect\": \"Allow\",\n    \"Principal\": { \"Federated\": \"arn:aws:iam::123456789012:oidc-provider/registry.terramantle.dev/federation\" },\n    \"Action\": \"sts:AssumeRoleWithWebIdentity\",\n    \"Condition\": {\n      \"StringEquals\": {\n        \"registry.terramantle.dev/federation:aud\": \"sts.amazonaws.com\",\n        \"registry.terramantle.dev/federation:sub\": \"org:7c9e6679-7425-40de-944b-e07fc1f90ae7\"\n      }\n    }\n  }]\n}\n```\n\nThree more things to know:\n\n- **The subject is the organisation.** The token says `org:<organisation id>` and nothing\n  about the destination, so any EventBridge destination any admin of this organisation\n  creates can assume a role that trusts it. What limits the role is its own permissions:\n  grant it one bus and nothing else.\n- **A bus that does not exist accepts events.** `PutEvents` to a missing bus answers\n  `200` and the event is gone, so a typo in the bus name would show every delivery as\n  delivered. Terramantle therefore calls `DescribeEventBus` before it believes that\n  `200`: before a destination's first delivery, after its settings change, about hourly\n  after that, and on every test. **The role must allow `events:DescribeEventBus` as well\n  as `events:PutEvents`** on the bus. Without it a delivery fails, saying that is the\n  permission to add, and nothing is put.\n- Each event is one entry: `Source` is `terramantle`, `DetailType` is the event type\n  (`member.role_changed`), `Time` is when it happened and `Detail` is the event as the\n  record holds it. An event over 256 KB is not sent.\n\nA refusal to assume the role (`AccessDenied` from STS) is the trust policy's, and counts\nagainst the destination. AWS declining the *token* (`InvalidIdentityToken`) does not: it\nsays that too when it could not fetch Terramantle's keys, so it is retried as a fault of\nTerramantle's and never switches the destination off. Everything one delivery asks of\nAWS shares 25 seconds; past that it is tried again later.\n\nOne event is one request to the destination in every format. A webhook that takes everything receives every\ndownload and read too, so size the receiver for the organisation's traffic.\n\nAudited as `notification.destination_created`, with the URL's **host only**: a webhook\nURL's path and query often are the secret, so they are never recorded or logged.\n",
+        "description": "Admins and above, a human sign-in, on a plan that includes webhooks (Team and above;\n`402 plan_required` otherwise).\n\n**The signing secret is returned here, once.** It is stored sealed with a key the API\ndoes not hold, so nothing can return it again; lose it and the only remedy is to replace\nit. Each delivery carries `Terramantle-Signature: t=<unix seconds>,v1=<hex>`, where the\nhex is HMAC-SHA256 of `<t>.<body>` with the secret. Verify it, and refuse a `t` that is\nmore than a few minutes old.\n\n**The URL** must be `https` on the standard port, name a host (not an IP address) that is\nreachable from the internet and is not one of Terramantle's own, and carry no user name\nor password. `422 invalid_url` says which rule it broke. The rules are applied again at\neach delivery, and a redirect is never followed.\n\n`event_types` are the types to send; only types an organisation can see are accepted\n(`422 unknown_event_type`). **`all_events: true`** sends every event the organisation\ncan see, whatever `event_types` says, including types added to Terramantle later. That is\nthe setting for a SIEM: one that is sent a list of types stops hearing about the platform\nthe first time a type is added. At most ten webhooks an organisation (`409\ntoo_many_destinations`).\n\n**`format`** is what the body is, and each delivery says it in `Terramantle-Format`.\n\n- `json` (the default): Terramantle's own event, as a notification. It leaves out where\n  the request came from, the sign-in subject and a token's client id.\n- `ocsf`: **a SIEM**. The same event as one [OCSF](https://schema.ocsf.io) 1.10.0 record\n  (`Terramantle-Format: ocsf/1.10.0`). **This is the audit export, so the record is\n  whole**: the source address, the request, the sign-in subject. API Activity (6003) for\n  everything a request did, with the security control profile's action and disposition\n  on a policy decision; Scan Activity (6007) for a scan; Authentication (3002) for a\n  sign-in. `metadata.event_code` is the Terramantle event type, which is the stable thing\n  to match a rule on, `metadata.uid` is the event's id, and what OCSF has no field for is\n  in `unmapped`, the event's own `detail` included. Needs a plan with audit streaming,\n  Business and above: `402 plan_required` with `feature: audit_streaming` otherwise.\n\n**A SIEM and the two event buses are STREAMS.** The organisation's record is sent to them\nin the order it was stored, up to 100 records in one request (10 for EventBridge), and\nTerramantle remembers how far each has got. So nothing is dropped for being late: while\na destination does not accept what it is sent the stream waits where it is, tries again\nafter 30 seconds, 1, 2, 5, 15 and 30 minutes and then every hour for as long as it takes,\nand carries on from there. It is never switched off. `stream` on the destination says how\nit is getting on, and owners and admins are told when it is failing. The one limit is the\nplan's own retention: a record not accepted before then is deleted with the rest, after a\nwarning, and `notification.records_expired` records the gap. Delivery is at least once: a\nrequest that timed out may arrive twice, with the same `metadata.uid`.\n\n**`start_from`** is where a new stream begins: `now` (the default), or `kept` for\neverything still in the record.\n\n**A SIEM's `encoding`** is how the records are laid out:\n\n| `encoding` | Body | For |\n| --- | --- | --- |\n| `json_lines` (default) | one record a line, `application/x-ndjson` | most HTTP collectors |\n| `json_array` | a JSON list | Datadog and others |\n| `splunk_hec` | `{\"time\", \"source\", \"sourcetype\", \"event\"}` for each record | Splunk's HTTP Event Collector |\n| `sentinel` | a JSON list of rows | Microsoft Sentinel, through a data collection rule |\n\n**`headers`** are added to each request, for a SIEM that wants a token of its own: at most\nten, `{ \"name\": \"Authorization\", \"value\": \"Splunk ...\" }`. **Every value is write-only**:\nstored sealed with a key this API does not hold, and in no response, event or log. Names\nare shown. What describes the request or the connection (`Host`, `Content-Type`,\n`Cookie`, ...) and anything starting `cf-` or `terramantle-` is refused (`422\ninvalid_headers`). A SIEM's URL may use port 8088 or 8443 besides 443.\n\n**`sentinel`** takes no headers. `url` is the ingestion endpoint\n(`https://<name>.<region>-1.ingest.monitor.azure.com`), `dcr_id` the data collection\nrule's immutable id, `stream_name` the stream it declares, and `tenant_id` and\n`client_id` an identity that trusts Terramantle, exactly as for a keyless Event Grid topic\nbelow, with the **Monitoring Metrics Publisher** role on the rule. Nothing secret is\nstored, so `secret` is `null`.\n\n- `slack`: a message in a Slack channel. The URL is a Slack incoming webhook\n  (`https://hooks.slack.com/services/...`). The body is Slack's own: a `text` line and\n  Block Kit `blocks`.\n- `teams`: a message in a Microsoft Teams channel. The URL is the one a Teams Workflows\n  webhook gives (\"When a Teams webhook request is received\"). The body is one Adaptive\n  Card. The older Office 365 connector webhooks were retired by Microsoft in May 2026.\n\nA message in a channel says what the email about the same event says, and like the\n`json` format it is a notification: it leaves out where the request came from. Neither\nproduct checks the signature, so for these two the URL itself is the secret: `secret` is\n`null` in the response that creates one, and `rotate-secret` is refused (`422\nnot_signed`). Change one to `json` or `ocsf` later and `rotate-secret` is how its signing\nsecret is first seen. Both are on the plans that have webhooks.\n\n- `eventgrid`: the event as a [CloudEvent](https://cloudevents.io) 1.0 on an Azure Event\n  Grid topic (`Terramantle-Format: cloudevents/1.0`).\n- `eventbridge`: the event on an Amazon EventBridge bus in the organisation's own AWS\n  account.\n\n**The two event buses are audit streaming, like `ocsf`**: they carry the whole event,\nwith the source address and the sign-in subject, and need the same plan (`402\nplan_required`, `feature: audit_streaming`). Neither is signed by Terramantle, because\neach bus authenticates its sender its own way: `secret` is `null` and `rotate-secret` is\nrefused, as for Slack and Teams. A destination's `target` says where it sends.\n\n**Event Grid** takes `url`, the topic's endpoint, and **one of two ways to\nauthenticate**: `access_key`, one of the topic's access keys, or `tenant_id` and\n`client_id`, an identity in the organisation's own Microsoft Entra tenant, with no\nsecret stored at all (below). `target.auth` says which a destination uses: `key` or\n`federated`. The kind of topic is read from the URL, because the two take a different\nrequest:\n\n| Topic | `url` | What is sent | With a key | With an identity |\n| --- | --- | --- | --- | --- |\n| custom | `https://<topic>.<region>-1.eventgrid.azure.net/api/events` | a list holding the one CloudEvent | `aeg-sas-key` | `Authorization: Bearer` |\n| namespace | `https://<namespace>.<region>-1.eventgrid.azure.net/topics/<topic>` (with or without `:publish`) | the one CloudEvent | `Authorization: SharedAccessKey` | `Authorization: Bearer` |\n\nThe request is the same in both modes but for that one header.\n\nThe host must be `*.eventgrid.azure.net`, so a key is never sent to a host that merely\nhas the right path; anything else is `422 invalid_url`, and the message says what a\ntopic endpoint looks like. A query on the URL (an `api-version`, usually) is dropped: the\nversion decides what the body must be, so it is Terramantle's to choose, and the URL is\nstored and returned without it. **The access key is write-only.** It is stored sealed\nwith a key this API does not hold; no response returns it, no event or log carries it,\nand `target.has_access_key` is all that says one is there. To replace it, `PATCH` a new\n`access_key`. `422 invalid_access_key` when it is missing, empty or over 512 characters.\n**A custom topic must be created with the CloudEvents v1.0 input schema.** One created\nwith the default Event Grid schema answers `400` to every delivery, and the delivery log\nsays so. In a rule, match on the CloudEvent's `type`, `dev.terramantle.<event type>`.\n\n**Event Grid with no stored secret (`tenant_id` and `client_id`).** An access key is a\nlong-lived secret of the customer's that Terramantle would have to hold. This mode holds\nnone: the customer's tenant trusts Terramantle as an identity provider, as an AWS\naccount does for EventBridge, and **the customer ends access from their own side** by\ndeleting the federated credential or the role assignment. It is also the only mode that\nworks for a topic with local authentication disabled (`local_auth_enabled = false`,\n`disableLocalAuth`), which refuses every access key. In Azure, before the first\ndelivery:\n\n1. Make an identity: a user-assigned managed identity, or an app registration.\n   `tenant_id` is the tenant it is in and `client_id` is its client id. Both are GUIDs\n   (`422 invalid_tenant_id`, `422 invalid_client_id`), both are given together, and\n   neither is a secret: they are returned in `target`.\n2. Give it a **federated credential** with issuer `federation.issuer`, subject\n   `federation.subject` and audience `federation.azure_audience` (all three are in\n   `GET .../notifications/destinations`).\n3. Give it the **EventGrid Data Sender** role on the topic.\n\nWith a user-assigned managed identity:\n\n```sh\naz identity federated-credential create --name terramantle \\\n  --identity-name terramantle-events --resource-group my-rg \\\n  --issuer https://registry.terramantle.dev/federation \\\n  --subject org:7c9e6679-7425-40de-944b-e07fc1f90ae7 \\\n  --audiences api://AzureADTokenExchange\naz role assignment create \\\n  --assignee-object-id <the identity's principal id> \\\n  --assignee-principal-type ServicePrincipal \\\n  --role \"EventGrid Data Sender\" --scope <the topic's resource id>\n```\n\nThe role is assigned to the identity's **principal id** (its object id), which is not\nthe client id given to Terramantle; naming the principal type lets the assignment be\nmade for an identity created a moment ago. **This is the set-up that was tested against\na real tenant on 2026-12-22, with a user-assigned managed identity, for a custom topic\nwith access keys disabled and a namespace topic.**\n\nWith an app registration the exchange is the same and only the set-up differs: the\ncredential goes on the application, and the role on its service principal. This variant\nhas not been tested against a real tenant.\n\n```sh\naz ad app federated-credential create --id <the application's client id> --parameters '{\n  \"name\": \"terramantle\",\n  \"issuer\": \"https://registry.terramantle.dev/federation\",\n  \"subject\": \"org:7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"audiences\": [\"api://AzureADTokenExchange\"]\n}'\naz role assignment create \\\n  --assignee-object-id <the service principal's object id> \\\n  --assignee-principal-type ServicePrincipal \\\n  --role \"EventGrid Data Sender\" --scope <the topic's resource id>\n```\n\nAt delivery Terramantle signs a five-minute token for the organisation, Microsoft Entra\nexchanges it for an access token for the identity, and the event is published with that\ntoken. The access token is kept in memory until shortly before it expires and is never\nstored or logged.\n\n**Warning: the federated credential's subject MUST be `federation.subject`, exactly.**\nThe issuer and the audience are the same for every organisation on Terramantle; only the\nsubject says which one a token is for. Entra matches issuer, subject and audience\n**exactly and case-sensitively**, with no wildcard, so a credential cannot trust \"any\nTerramantle organisation\" by accident; but one whose subject is another organisation's\nlets **that** organisation name this identity in a destination of its own and publish\nto this topic. Copy the subject, do not retype it. As with AWS, the subject is the\norganisation and nothing narrower: any Event Grid destination any admin of this\norganisation creates can sign in as an identity that trusts it, so give the identity\nthe one role on the one topic and nothing else.\n\nThings to know:\n\n- **A new credential or role assignment can take minutes to work.** Entra can refuse a\n  credential made moments ago, and a role assignment can take up to ten minutes to reach\n  Event Grid, and each is refused exactly as one that does not exist. So an event is not\n  lost to a set-up that was merely new: for a delivery's first three attempts (at once,\n  a minute later, five minutes after that) either refusal is tried again, with the\n  reason in the delivery log, and it is final from the fourth, about half an hour in. A\n  destination is not switched off by its first few deliveries. **A test is one attempt\n  and shows the refusal at once**, so a test straight after setting up may fail and\n  pass a few minutes later; the delivery log says which of the two was refused.\n- **Deleting the credential is not instant; removing the role is.** Removing the\n  federated credential (or the identity) stops Microsoft Entra issuing NEW tokens at\n  once, but a token already issued cannot be revoked and stays usable until it expires.\n  Terramantle holds one for at most fifteen minutes, whatever lifetime Entra gave it,\n  so that is the longest it can go on publishing after the credential is gone. Event\n  Grid checks the role on every publish: **to cut access off at once, remove the role\n  assignment on the topic.**\n- **Exactly one mode.** `access_key` together with either id is `422\n  invalid_access_key`. One id without the other is `422` naming the one missing.\n- Sovereign clouds (Azure Government, Azure operated by 21Vianet) are not supported:\n  the sign-in host and the audience are the public cloud's.\n\n**EventBridge** takes no URL and **no secret**. Give `role_arn`, an IAM role in the\norganisation's account, and `event_bus_arn`, the bus (a classic bus in the `aws`\npartition; the region is read from its ARN). **The role and the bus must be in the same\nAWS account**: a bus in another account is not supported yet, and is refused (`422\ninvalid_event_bus_arn`) because the check that tells a missing bus from a working one\nhas not been proven across accounts. Terramantle is an OpenID Connect issuer\n(`/federation/.well-known/openid-configuration`): at delivery it signs a five-minute\ntoken for the organisation, exchanges it with AWS STS for temporary credentials for the\nrole, and calls `PutEvents`. Before the first delivery, in AWS: create an IAM OIDC\nprovider for `federation.issuer` with audience `federation.audience`, and give the role\nthe trust policy below (all three values are in `GET .../notifications/destinations`).\n`422 invalid_role_arn` and `422 invalid_event_bus_arn` for an ARN that is not one.\n\n**Warning: the trust policy MUST check that `sub` equals `federation.subject`.** The\nissuer and the audience are the same for every organisation on Terramantle; only `sub`\nsays which one a token is for. A policy that checks only `aud` lets **any Terramantle\norganisation with audit streaming** name this role in a destination of its own and put\nevents on this bus. The condition keys are the issuer without `https://`, path\nincluded, then `:aud` and `:sub`:\n\n```json\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [{\n    \"Effect\": \"Allow\",\n    \"Principal\": { \"Federated\": \"arn:aws:iam::123456789012:oidc-provider/registry.terramantle.dev/federation\" },\n    \"Action\": \"sts:AssumeRoleWithWebIdentity\",\n    \"Condition\": {\n      \"StringEquals\": {\n        \"registry.terramantle.dev/federation:aud\": \"sts.amazonaws.com\",\n        \"registry.terramantle.dev/federation:sub\": \"org:7c9e6679-7425-40de-944b-e07fc1f90ae7\"\n      }\n    }\n  }]\n}\n```\n\nThree more things to know:\n\n- **The subject is the organisation.** The token says `org:<organisation id>` and nothing\n  about the destination, so any EventBridge destination any admin of this organisation\n  creates can assume a role that trusts it. What limits the role is its own permissions:\n  grant it one bus and nothing else.\n- **A bus that does not exist accepts events.** `PutEvents` to a missing bus answers\n  `200` and the event is gone, so a typo in the bus name would show every delivery as\n  delivered. Terramantle therefore calls `DescribeEventBus` before it believes that\n  `200`: before a destination's first delivery, after its settings change, about hourly\n  after that, and on every test. **The role must allow `events:DescribeEventBus` as well\n  as `events:PutEvents`** on the bus. Without it a delivery fails, saying that is the\n  permission to add, and nothing is put.\n- Each event is one entry: `Source` is `terramantle`, `DetailType` is the event type\n  (`member.role_changed`), `Time` is when it happened and `Detail` is the event as the\n  record holds it. An event over 256 KB is not sent.\n\nA refusal to assume the role (`AccessDenied` from STS) is the trust policy's, and counts\nagainst the destination. AWS declining the *token* (`InvalidIdentityToken`) does not: it\nsays that too when it could not fetch Terramantle's keys, so it is retried as a fault of\nTerramantle's and never switches the destination off. Everything one delivery asks of\nAWS shares 25 seconds; past that it is tried again later.\n\nOne event is one request to the destination in every format. A webhook that takes everything receives every\ndownload and read too, so size the receiver for the organisation's traffic.\n\nAudited as `notification.destination_created`, with the URL's **host only**: a webhook\nURL's path and query often are the secret, so they are never recorded or logged.\n",
         "tags": [
           "Notifications"
         ],
@@ -24658,7 +24930,7 @@
                   "tenant_id": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "`eventgrid` only, with `client_id` and instead of `access_key`: the\nMicrosoft Entra tenant the identity is in. A GUID, not a domain name.\n`422 invalid_tenant_id` when it is not a string, not a GUID, missing while\n`client_id` is given, or given for another format.\n",
+                    "description": "`eventgrid`, or `ocsf` with `encoding: sentinel`. With `client_id` (and, for Event Grid, instead of `access_key`): the\nMicrosoft Entra tenant the identity is in. A GUID, not a domain name.\n`422 invalid_tenant_id` when it is not a string, not a GUID, missing while\n`client_id` is given, or given for another format.\n",
                     "examples": [
                       "3f2504e0-4f89-11d3-9a0c-0305e82c3301"
                     ]
@@ -24666,10 +24938,44 @@
                   "client_id": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "`eventgrid` only, with `tenant_id`: the client id of the managed identity\nor app registration that holds the federated credential and the EventGrid\nData Sender role. `422 invalid_client_id` as for `tenant_id`.\n",
+                    "description": "`eventgrid`, or `ocsf` with `encoding: sentinel`, with `tenant_id`: the client id\nof the managed identity or app registration that holds the federated credential\nand the role: EventGrid Data Sender on the topic, or Monitoring Metrics\nPublisher on the data collection rule. `422 invalid_client_id` as for `tenant_id`.\n",
                     "examples": [
                       "9b2f1c7a-52d1-4c0e-8f0a-6d1f3a2b4c5d"
                     ]
+                  },
+                  "encoding": {
+                    "$ref": "#/components/schemas/NotificationSiemEncoding"
+                  },
+                  "headers": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "description": "`ocsf` only, and not with `sentinel`. `422 invalid_headers` says which header is wrong and why.",
+                    "items": {
+                      "$ref": "#/components/schemas/NotificationHeaderInput"
+                    }
+                  },
+                  "dcr_id": {
+                    "type": "string",
+                    "description": "`sentinel` only, and required there: the data collection rule's immutable id. `422 invalid_dcr_id`.",
+                    "examples": [
+                      "dcr-0123456789abcdef0123456789abcdef"
+                    ]
+                  },
+                  "stream_name": {
+                    "type": "string",
+                    "description": "`sentinel` only, and required there: the stream the rule declares, which starts `Custom-`. `422 invalid_stream_name`.",
+                    "examples": [
+                      "Custom-TerramantleAudit"
+                    ]
+                  },
+                  "start_from": {
+                    "type": "string",
+                    "enum": [
+                      "now",
+                      "kept"
+                    ],
+                    "default": "now",
+                    "description": "A SIEM or event bus only (`422 invalid_start_from`). `kept` sends everything still in the record first."
                   },
                   "role_arn": {
                     "type": "string",
@@ -24703,6 +25009,40 @@
                     "name": "siem",
                     "url": "https://ingest.siem.example.org/terramantle",
                     "format": "ocsf",
+                    "headers": [
+                      {
+                        "name": "Authorization",
+                        "value": "Bearer <your token>"
+                      }
+                    ],
+                    "all_events": true
+                  }
+                },
+                "Splunk": {
+                  "value": {
+                    "name": "splunk",
+                    "url": "https://http-inputs-acme.splunkcloud.com/services/collector/event",
+                    "format": "ocsf",
+                    "encoding": "splunk_hec",
+                    "headers": [
+                      {
+                        "name": "Authorization",
+                        "value": "Splunk <your HEC token>"
+                      }
+                    ],
+                    "all_events": true
+                  }
+                },
+                "Microsoft Sentinel": {
+                  "value": {
+                    "name": "sentinel",
+                    "url": "https://terramantle-a1b2.westeurope-1.ingest.monitor.azure.com",
+                    "format": "ocsf",
+                    "encoding": "sentinel",
+                    "dcr_id": "dcr-0123456789abcdef0123456789abcdef",
+                    "stream_name": "Custom-TerramantleAudit",
+                    "tenant_id": "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
+                    "client_id": "9b2f1c7a-52d1-4c0e-8f0a-6d1f3a2b4c5d",
                     "all_events": true
                   }
                 },
@@ -24779,7 +25119,7 @@
             }
           },
           "422": {
-            "description": "`invalid_name`, `invalid_url`, `invalid_format`, `unknown_event_type`, `invalid_access_key`, `invalid_tenant_id`, `invalid_client_id`, `invalid_role_arn` or `invalid_event_bus_arn`. The last five are also what a setting is refused with when it is given for a format that does not use it, or is present and not a string: it is never dropped quietly. `invalid_access_key` is also an Event Grid destination given a key and an identity at once, or neither. `invalid_event_bus_arn` is also a bus in another AWS account than the role.",
+            "description": "`invalid_name`, `invalid_url`, `invalid_format`, `unknown_event_type`, `invalid_access_key`, `invalid_tenant_id`, `invalid_client_id`, `invalid_role_arn`, `invalid_event_bus_arn`, `invalid_headers`, `invalid_encoding`, `invalid_dcr_id`, `invalid_stream_name` or `invalid_start_from`. The last ten are also what a setting is refused with when it is given for a format that does not use it, or is present and not a string: it is never dropped quietly. `invalid_access_key` is also an Event Grid destination given a key and an identity at once, or neither. `invalid_event_bus_arn` is also a bus in another AWS account than the role.",
             "content": {
               "application/json": {
                 "schema": {
@@ -24798,7 +25138,7 @@
       "patch": {
         "operationId": "updateNotificationDestination",
         "summary": "Change a webhook",
-        "description": "Rename it, move it to another URL, switch it on or off, replace the list of event types\nit receives, set whether it takes every event, or change its format. Only what is given\nchanges; `event_types` replaces the whole list.\n\n**Starting audit streaming needs the plan that has it** (`402 plan_required`, `feature:\naudit_streaming`): choosing `format: ocsf`, `eventgrid` or `eventbridge`, or switching on\na webhook that already sends one of them. Moving a webhook off those formats, like\nswitching one off, is always allowed. A streaming destination on a plan that no longer\nhas audit streaming is sent nothing until the plan does.\n\n**An event bus's own settings.** For an `eventgrid` destination, `url` moves it to\nanother topic (of either kind) and `access_key` replaces the stored key. A new path on\nthe same host needs no key. **A `url` on another host needs `access_key` in the same\nrequest** (`422 invalid_access_key`): a key belongs to its topic, and the stored one is\nnever sent to a host it was not given for. **In the federated mode a `url` on another\nhost needs nothing more**, because what is trusted there is the identity and not the\ntopic; but the identity must have the EventGrid Data Sender role on the new topic, or\nevery delivery to it fails saying so. **`tenant_id` and `client_id` given to a key\ndestination make it federated, and the stored key is deleted; `access_key` given to a\nfederated one makes it a key destination, and the ids are dropped.** Nothing of the\nmode that was left is kept, and giving both at once is `422 invalid_access_key`. On a\ndestination that is already federated, either id may be changed alone. For an\n`eventbridge` destination, `role_arn`\nand `event_bus_arn` each change alone, as long as the two stay in one AWS account. It\nhas no URL to change, so a `url` sent for one is ignored: it is not in the audit\nevent's `changed`, and a request that gives nothing else is `400`, there being nothing\nto change. **Changing `format` to or from an event bus needs\neverything the new format sends to, in the same request**: `url` and either\n`access_key` or `tenant_id` with `client_id` to become `eventgrid`, `role_arn` and `event_bus_arn` to become `eventbridge`, and a `url`\nto go back to a webhook (`422` naming what is missing). What the old format held is\nforgotten: a topic's access key is not kept for a destination that no longer sends to\nit. A setting the destination's format does not use is refused, not ignored.\n\n**Switching it on is a fresh start**: `disabled_reason` and the failure count are\ncleared. It needs a plan that includes webhooks (`402 plan_required`); switching one off\nnever does.\n\nAudited as `notification.destination_changed`, whose `changed` says which of `name`,\n`url`, `enabled`, `events`, `format`, `all_events`, `access_key`, `tenant_id`,\n`client_id`, `role_arn` and `event_bus_arn` moved. The names only: for `access_key` that\nis the fact of a new key, never the key, and the ids' values are not in the event\neither.\n",
+        "description": "Rename it, move it to another URL, switch it on or off, replace the list of event types\nit receives, set whether it takes every event, or change its format. Only what is given\nchanges; `event_types` replaces the whole list.\n\n**A stream stays a stream.** A SIEM or an event bus cannot be changed into another\nformat, nor a webhook into one (`422 invalid_format`): a stream has a place in the record\nand a webhook has none. Add a new one and remove this one.\n\n**Pausing keeps its place.** A SIEM or event bus switched off with `enabled: false`\ncarries on from where it stopped when it is switched on, within what the plan still keeps.\nSo `start_from` cannot be given here (`422 invalid_start_from`).\nSwitching one on needs audit streaming (`402 plan_required`, `feature: audit_streaming`).\n\n**Any change to a failing stream makes it try at once**, with the new settings: whatever\nwas changed may be the repair. Give a replaced token as `headers`, and everything that\nwaited is sent with it.\n\n**A SIEM's `headers` replace the whole list.** One given without a `value` keeps the value\nit has; one left out is removed. **A `url` on another host or port needs every value\nagain** (`422 invalid_headers`): a stored value is only ever sent where it was given to\ngo, so nobody can read a token by pointing the stream at a server of their own.\n\n**An event bus's own settings.** For an `eventgrid` destination, `url` moves it to\nanother topic (of either kind) and `access_key` replaces the stored key. A new path on\nthe same host needs no key. **A `url` on another host needs `access_key` in the same\nrequest** (`422 invalid_access_key`): a key belongs to its topic, and the stored one is\nnever sent to a host it was not given for. **In the federated mode a `url` on another\nhost needs nothing more**, because what is trusted there is the identity and not the\ntopic; but the identity must have the EventGrid Data Sender role on the new topic, or\nevery delivery to it fails saying so. **`tenant_id` and `client_id` given to a key\ndestination make it federated, and the stored key is deleted; `access_key` given to a\nfederated one makes it a key destination, and the ids are dropped.** Nothing of the\nmode that was left is kept, and giving both at once is `422 invalid_access_key`. On a\ndestination that is already federated, either id may be changed alone. For an\n`eventbridge` destination, `role_arn`\nand `event_bus_arn` each change alone, as long as the two stay in one AWS account. It\nhas no URL to change, so a `url` sent for one is ignored: it is not in the audit\nevent's `changed`, and a request that gives nothing else is `400`, there being nothing\nto change.\nA setting the destination's format does not use is refused, not ignored.\n\n**Switching it on is a fresh start**: `disabled_reason` and the failure count are\ncleared. It needs a plan that includes webhooks (`402 plan_required`); switching one off\nnever does.\n\nAudited as `notification.destination_changed`, whose `changed` says which of `name`,\n`url`, `enabled`, `events`, `format`, `all_events`, `access_key`, `tenant_id`,\n`client_id`, `role_arn`, `event_bus_arn`, `encoding`, `headers`, `dcr_id` and\n`stream_name` moved. The names only: for `access_key` and `headers` that is the fact of\na new value, never a key or a header, and the ids' values are not in the event\neither.\n",
         "tags": [
           "Notifications"
         ],
@@ -24857,12 +25197,31 @@
                   "tenant_id": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "`eventgrid` only. With `client_id`, makes a key destination federated and deletes its stored key."
+                    "description": "`eventgrid`, or `ocsf` with `encoding: sentinel`. For Event Grid, with `client_id`, it makes a key destination federated and deletes its stored key."
                   },
                   "client_id": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "`eventgrid` only. See `tenant_id`."
+                    "description": "`eventgrid`, or `ocsf` with `encoding: sentinel`. See `tenant_id`."
+                  },
+                  "encoding": {
+                    "$ref": "#/components/schemas/NotificationSiemEncoding"
+                  },
+                  "headers": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "description": "`ocsf` only. The whole list. Leave `value` out to keep the stored one.",
+                    "items": {
+                      "$ref": "#/components/schemas/NotificationHeaderInput"
+                    }
+                  },
+                  "dcr_id": {
+                    "type": "string",
+                    "description": "`sentinel` only."
+                  },
+                  "stream_name": {
+                    "type": "string",
+                    "description": "`sentinel` only."
                   },
                   "role_arn": {
                     "type": "string",
@@ -24919,7 +25278,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "`invalid_name`, `invalid_url`, `invalid_format`, `unknown_event_type`, `invalid_access_key`, `invalid_tenant_id`, `invalid_client_id`, `invalid_role_arn` or `invalid_event_bus_arn`. The last five as at create, a value that is not a string included; `invalid_access_key` is also a key and an identity given at once, and a key destination's `url` on another host given without that topic's key.",
+            "description": "`invalid_name`, `invalid_url`, `invalid_format`, `unknown_event_type`, `invalid_access_key`, `invalid_tenant_id`, `invalid_client_id`, `invalid_role_arn`, `invalid_event_bus_arn`, `invalid_headers`, `invalid_encoding`, `invalid_dcr_id`, `invalid_stream_name` or `invalid_start_from`. The last ten as at create, a value that is not a string included; `invalid_access_key` is also a key and an identity given at once, and a key destination's `url` on another host given without that topic's key.",
             "content": {
               "application/json": {
                 "schema": {
@@ -25019,7 +25378,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "422": {
-            "description": "`not_signed`: a Slack, Teams, Event Grid or EventBridge destination has no signing secret to replace.",
+            "description": "`not_signed`: a Slack, Teams, Event Grid, EventBridge or Microsoft Sentinel destination has no signing secret to replace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -25038,7 +25397,7 @@
       "post": {
         "operationId": "testNotificationDestination",
         "summary": "Send a test delivery to a webhook",
-        "description": "Queues one delivery to the webhook and answers `202` with its id. The result is the row\nwith that id in `GET .../notifications/deliveries`, usually within seconds.\n\n**The body is marked as a test and is not an event**: `{\"type\": \"test\", \"test\": true,\n...}`, signed like any other delivery. Nothing is added to the organisation's record.\nTo a webhook whose format is `ocsf` the test is an OCSF record a SIEM's parser accepts\n(API Activity, `api.operation: test`, `metadata.labels: [\"test\"]`). To an Event Grid\ntopic it is a CloudEvent whose `type` is `dev.terramantle.test`, and to an EventBridge\nbus an entry whose `DetailType` is `test`: neither is matched by a rule written for real\nevents, and a rule written to see the test sees it.\n\n**A test to an EventBridge destination always looks for the bus first**\n(`DescribeEventBus`), whatever was checked before, because `PutEvents` to a bus that\ndoes not exist answers `200`. So a test that is `delivered` means the role could be\nassumed, the bus exists and it took the entry; a missing bus, a role that cannot be\nassumed and a role that may not describe the bus each fail with a `last_error` that says\nwhich.\n\nA test is one attempt. It is not retried, and a failed one never switches the webhook\noff: the admin pressed a button and wants the answer, not three days of trying.\n\n**It is sent to a webhook that is switched off.** That is how to check an endpoint\nbefore switching it back on.\n\nA test is a request to somebody's host, so it needs a plan that includes webhooks\n(`402 plan_required`), and a webhook takes at most one every ten seconds\n(`429 too_many_tests`). A test to an OCSF webhook or an event bus needs audit streaming\ntoo (`402`, `feature: audit_streaming`): a test must not arrive where a real event would\nnot.\n\nA test to an Event Grid destination with no stored secret makes the whole journey: the\nexchange with Microsoft Entra, then the publish. So a test that is `delivered` means the\nfederated credential matched and the identity may send to the topic; one that fails\nsays which of the two refused. Unlike a real delivery, which tries a few times before\nbelieving a credential or a role assignment is missing, a test answers at once: one\nmade minutes after setting up in Azure can fail and then pass.\n",
+        "description": "**A SIEM or event bus is asked there and then**: `200`, with what it answered. The test\nrecord is sent as a real one would be, headers and all, and the stream's place in the\nrecord does not move. `accepted: false` with a `status` and an `error` is an answer, not a\nfailure of this call.\n\n**A webhook's test is queued.** Queues one delivery to the webhook and answers `202` with its id. The result is the row\nwith that id in `GET .../notifications/deliveries`, usually within seconds.\n\n**The body is marked as a test and is not an event**: `{\"type\": \"test\", \"test\": true,\n...}`, signed like any other delivery. Nothing is added to the organisation's record.\nTo a webhook whose format is `ocsf` the test is an OCSF record a SIEM's parser accepts\n(API Activity, `api.operation: test`, `metadata.labels: [\"test\"]`). To an Event Grid\ntopic it is a CloudEvent whose `type` is `dev.terramantle.test`, and to an EventBridge\nbus an entry whose `DetailType` is `test`: neither is matched by a rule written for real\nevents, and a rule written to see the test sees it.\n\n**A test to an EventBridge destination always looks for the bus first**\n(`DescribeEventBus`), whatever was checked before, because `PutEvents` to a bus that\ndoes not exist answers `200`. So a test that is `delivered` means the role could be\nassumed, the bus exists and it took the entry; a missing bus, a role that cannot be\nassumed and a role that may not describe the bus each fail with a `last_error` that says\nwhich.\n\nA test is one attempt. It is not retried, and a failed one never switches the webhook\noff: the admin pressed a button and wants the answer, not three days of trying.\n\n**It is sent to a webhook that is switched off.** That is how to check an endpoint\nbefore switching it back on.\n\nA test is a request to somebody's host, so it needs a plan that includes webhooks\n(`402 plan_required`), and a webhook takes at most one every ten seconds\n(`429 too_many_tests`). A test to an OCSF webhook or an event bus needs audit streaming\ntoo (`402`, `feature: audit_streaming`): a test must not arrive where a real event would\nnot.\n\nA test to an Event Grid destination with no stored secret makes the whole journey: the\nexchange with Microsoft Entra, then the publish. So a test that is `delivered` means the\nfederated credential matched and the identity may send to the topic; one that fails\nsays which of the two refused. Unlike a real delivery, which tries a few times before\nbelieving a credential or a role assignment is missing, a test answers at once: one\nmade minutes after setting up in Azure can fail and then pass.\n",
         "tags": [
           "Notifications"
         ],
@@ -25051,6 +25410,16 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "A SIEM or event bus: what it answered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationStreamTest"
+                }
+              }
+            }
+          },
           "202": {
             "description": "Queued.",
             "content": {
@@ -25097,6 +25466,285 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/EventsUnavailable"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/notifications/destinations/{destinationId}/try-now": {
+      "post": {
+        "operationId": "tryNotificationStreamNow",
+        "summary": "Try a waiting SIEM or event bus now",
+        "description": "A stream that is not being accepted waits longer after each attempt, up to an hour. This\nends the wait, for when something has been mended at the other end. Changing any of the\ndestination's settings does the same by itself.\n\n`202`: the attempt is on its way. Read the destination again, or its `requests`, for how\nit went. It carries one record; if that is accepted the rest follow at once.\n",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgId"
+          },
+          {
+            "$ref": "#/components/parameters/NotificationDestinationId"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The destination as it was when the attempt was asked for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "destination"
+                  ],
+                  "properties": {
+                    "destination": {
+                      "$ref": "#/components/schemas/NotificationDestination"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "description": "`plan_required`, `feature: audit_streaming`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`paused`: it is switched off. Switch it on, which also tries at once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/EventsUnavailable"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/notifications/destinations/{destinationId}/requests": {
+      "get": {
+        "operationId": "listNotificationStreamRequests",
+        "summary": "A SIEM's or event bus's latest requests",
+        "description": "Each request the stream made, newest first, with how many records it carried and what\ncame back. Kept for a week: it is for finding out what is wrong now. **What has been\nsent is not answered here** but by the stream's place in the record: everything stored\nbefore the oldest waiting record has been accepted, or is in `set-aside`.\n\n`404` for a webhook, whose deliveries are in `GET .../notifications/deliveries`.\n",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgId"
+          },
+          {
+            "$ref": "#/components/parameters/NotificationDestinationId"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "requests"
+                  ],
+                  "properties": {
+                    "requests": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NotificationStreamRequest"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/EventsUnavailable"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/notifications/destinations/{destinationId}/set-aside": {
+      "get": {
+        "operationId": "listNotificationStreamSetAside",
+        "summary": "Records a SIEM or event bus refused",
+        "description": "A record the destination refused while accepting others is set aside, so that it does not\nhold up everything stored after it, and owners and admins are told\n(`notification.records_rejected`). It is told apart from settings that are wrong for\neverything by sending the test record: only if that is accepted is anything set aside.\n\nA record leaves this list when it is sent again and accepted, or when the event passes\nthe plan's retention.\n",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgId"
+          },
+          {
+            "$ref": "#/components/parameters/NotificationDestinationId"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The records, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "records"
+                  ],
+                  "properties": {
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/NotificationStreamSetAside"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/EventsUnavailable"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/notifications/destinations/{destinationId}/set-aside/resend": {
+      "post": {
+        "operationId": "resendNotificationStreamSetAside",
+        "summary": "Send set-aside records again",
+        "description": "Sends the named records again, or all of them when `event_ids` is left out. They arrive\nafter records that happened later. One that is refused again stays set aside.\n\nA body that is not a JSON object is a `400`, and is not read as \"all of them\".\n",
+        "tags": [
+          "Notifications"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgId"
+          },
+          {
+            "$ref": "#/components/parameters/NotificationDestinationId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "event_ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 90,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "How many will be sent again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "queued"
+                  ],
+                  "properties": {
+                    "queued": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "description": "`plan_required`, `feature: audit_streaming`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "503": {
             "$ref": "#/components/responses/EventsUnavailable"
@@ -25677,7 +26325,7 @@
       "post": {
         "operationId": "registerCurrentUser",
         "summary": "Register or fetch the current user",
-        "description": "Called by the portal immediately after an OIDC login completes. Idempotent — safe to call\non every login, and the intended way to seed client state.\n\nA first login also provisions: a personal org with a generated name, a set of default OPA\npolicies for it, and a welcome email. Policy seeding is best-effort and never blocks\nregistration.\n\n`422` means the token carried no `email` claim. Request the `email` scope.\n\n**Identity is the token's subject, never its email.** Every role check binds on the stored\nsubject, and this call never rewrites it: a known subject logs straight in, a new subject\nwhose email is already held by another subject is refused with `409 identity_conflict`,\nand a stored row with no subject yet is claimed only by a token whose `email_verified` is\n`true`. It used to look users up by email and re-key the subject, so any identity carrying\na victim's address inherited the victim's memberships. A human token whose IdP sends\n`email_verified: false` is refused with `403 email_unverified` on every authenticated\nroute, not only this one.\n",
+        "description": "Called by the portal immediately after an OIDC login completes. Idempotent — safe to call\non every login, and the intended way to seed client state.\n\nA first login also provisions: a personal org with a generated name, a set of default OPA\npolicies for it, and a welcome email. Policy seeding is best-effort and never blocks\nregistration.\n\n**Domain join, on every call.** When the token says the email is verified, the address is\nstamped as verified, and the person joins as `reader` every org that claims their email\ndomain and that they have never been a member of. Every call, not only the first: a\ndomain claimed after someone signed up reaches them here. Someone who left or was removed\nis never re-added. A first login joins these orgs before deciding whether the person needs\nan org of their own, so someone whose domain is claimed gets no generated org.\n\n`422` means the token carried no `email` claim. Request the `email` scope.\n\n**Identity is the token's subject, never its email.** Every role check binds on the stored\nsubject, and this call never rewrites it: a known subject logs straight in, a new subject\nwhose email is already held by another subject is refused with `409 identity_conflict`,\nand a stored row with no subject yet is claimed only by a token whose `email_verified` is\n`true`. It used to look users up by email and re-key the subject, so any identity carrying\na victim's address inherited the victim's memberships. A human token whose IdP sends\n`email_verified: false` is refused with `403 email_unverified` on every authenticated\nroute, not only this one.\n",
         "tags": [
           "Orgs & Members"
         ],
@@ -26208,7 +26856,7 @@
       "post": {
         "operationId": "claimOrgDomain",
         "summary": "Claim an email domain for the org",
-        "description": "Claims a domain so future sign-ups with a matching email address join this org\nautomatically. `owner` only.\n",
+        "description": "Claims an email domain so that people with an address on it join this org as `reader`\nwithout an invite. `owner` only.\n\n**Only the claimer's own domain.** The domain must be the domain of the caller's own email,\nand their identity provider must say that address is verified (`email_verified: true` in\nthe token, for the address they are registered under). Anything else is `403\ndomain_not_yours` or `403 email_unverified`. The address is the proof that the domain is\ntheirs: there is no DNS check.\n\n**Several orgs may claim one domain.** A company with more than one org claims its domain\nin each, and every person on the domain joins all of them. There used to be one org per\ndomain, first come first served, which let anyone take a company's domain before the\ncompany did; with the claimer's address as proof, being first protects nothing, so the\n`409 domain_taken` answer is gone. An org holds one domain: claiming again replaces it.\n\n**Everyone already signed up joins now.** The claim adds every user whose address is on the\ndomain, whose address has been verified at a sign-in, and who has never been a member of\nthis org. `members_added` counts them, and each is recorded as a `member.added` event with\n`via: domain`. Anyone else joins at their next sign-in (`POST /api/auth/me`).\n\n**Who never joins automatically.** Someone who left the org or was removed from it: they\nhave a membership row, and a domain that put them back would make removing them\nimpossible. An owner re-invites them by hand.\n\n**Seats.** A paid plan bills the extra members as it bills any member. A plan with a hard\nuser cap (Starter) adds only as many as it has room for, so `members_added` can be lower\nthan the number of people on the domain; the rest are not queued.\n\nFreemail domains (gmail.com, outlook.com, ...) are refused with `422 freemail_domain`.\n",
         "tags": [
           "Orgs & Members"
         ],
@@ -26229,6 +26877,7 @@
                 "properties": {
                   "domain": {
                     "type": "string",
+                    "description": "A bare domain. Case and a leading `@` are ignored.",
                     "examples": [
                       "acme.com"
                     ]
@@ -26244,7 +26893,109 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Ok"
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "domain",
+                    "members_added"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "domain": {
+                      "type": "string",
+                      "description": "The domain as stored, lower-cased."
+                    },
+                    "members_added": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "People already signed up with the domain who were added by this claim."
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "domain": "acme.com",
+                  "members_added": 4
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Not an owner (`forbidden`); the domain is not the caller's own email domain\n(`domain_not_yours`, and `message` names theirs); or the caller's identity provider\nhas not verified their address (`email_unverified`). `error` is the contract;\n`message` is not.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "domain_not_yours",
+                  "message": "You can only claim the domain of your own email address (acme.com)"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No `domain` in the body (`validation`), a value that is not a domain\n(`invalid_domain`), or a freemail provider (`freemail_domain`).\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "freemail_domain",
+                  "message": "\"gmail.com\" is a freemail provider and cannot be claimed"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "releaseOrgDomain",
+        "summary": "Release the org's email domain",
+        "description": "Stops people on the domain joining this org automatically. `owner` only.\n\nNobody already added is removed: they are members now, and an owner removes them one by\none if they should go. Other orgs claiming the same domain are not affected.\n\nIdempotent: `domain` is the domain released, or `null` when the org claimed none, and only\na real release is recorded (`org.domain_released`).\n",
+        "tags": [
+          "Orgs & Members"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Released, or there was nothing to release.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "domain"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "domain": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The domain released; `null` when none was claimed."
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "domain": "acme.com"
                 }
               }
             }
@@ -26254,19 +27005,6 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "description": "Already claimed by another org.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }
@@ -40010,7 +40748,7 @@
       "get": {
         "operationId": "getProviderBuildFlow",
         "summary": "Get the live build flow for a provider version",
-        "description": "Pipeline state for the most recent build of this version: the step timeline, the current\nphase and any failure.\n\nFor an **in-flight** build the Worker queries the workflow engine live. For a finished one\nit serves the stored snapshot, and `?detail=1` additionally reaches into the workflow\narchive so a completed build's full timeline survives the engine's retention window.\n\nIf the engine cannot be reached the flow renders as `unknown` — deliberately never\n`queued`, because \"we cannot see it\" and \"it is waiting\" are different facts and\nconflating them has misled operators before.\n\n`job_id: null` means no build has ever been attempted for this version.\n",
+        "description": "How far the most recent build of this version has got.\n\nA build under way is looked up live. If it cannot be, the answer is `unknown`, and never\n`queued`: \"we cannot see it\" and \"it is waiting\" are different facts.\n\n`job_id: null` means no build has ever been asked for. The steps, the errors and who asked\nfor the build are not here: they are the platform's own, on the operator console.\n",
         "tags": [
           "Provider Builds"
         ],
@@ -40029,18 +40767,6 @@
           },
           {
             "$ref": "#/components/parameters/ProviderVersion"
-          },
-          {
-            "name": "detail",
-            "in": "query",
-            "required": false,
-            "description": "`1` also reads the workflow archive for a finished build.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "1"
-              ]
-            }
           }
         ],
         "responses": {

@@ -1342,7 +1342,7 @@ pub const GET_PROVIDER_BUILD_FLOW: Op = Op {
         ("type", ParamKind::Segment),
         ("version", ParamKind::Segment),
     ],
-    query: &["detail"],
+    query: &[],
     success: 200,
 };
 /// `GET /api/orgs/{orgId}/providers/{upstream}/{namespace}/{type}/{version}/consume`
@@ -1802,6 +1802,28 @@ pub const LIST_NOTIFICATION_EVENTS: Op = Op {
     template: "/api/orgs/{orgId}/notifications/events",
     params: &[("orgId", ParamKind::Segment)],
     query: &[],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/notifications/destinations/{destinationId}/requests`
+///
+/// Tag: Notifications. Success: `200`.
+pub const LIST_NOTIFICATION_STREAM_REQUESTS: Op = Op {
+    id: "listNotificationStreamRequests",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/notifications/destinations/{destinationId}/requests",
+    params: &[("orgId", ParamKind::Segment), ("destinationId", ParamKind::Segment)],
+    query: &["limit"],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/notifications/destinations/{destinationId}/set-aside`
+///
+/// Tag: Notifications. Success: `200`.
+pub const LIST_NOTIFICATION_STREAM_SET_ASIDE: Op = Op {
+    id: "listNotificationStreamSetAside",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/notifications/destinations/{destinationId}/set-aside",
+    params: &[("orgId", ParamKind::Segment), ("destinationId", ParamKind::Segment)],
+    query: &["limit"],
     success: 200,
 };
 /// `GET /api/orgs/{orgId}/events`
@@ -2270,6 +2292,17 @@ pub const REGISTER_FEATURE_INTEREST: Op = Op {
     query: &[],
     success: 200,
 };
+/// `DELETE /api/orgs/{orgId}/claim-domain`
+///
+/// Tag: Orgs & Members. Success: `200`.
+pub const RELEASE_ORG_DOMAIN: Op = Op {
+    id: "releaseOrgDomain",
+    method: Method::Delete,
+    template: "/api/orgs/{orgId}/claim-domain",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
 /// `DELETE /api/orgs/{orgId}/billing/contacts/{email}`
 ///
 /// Tag: Billing. Success: `200`.
@@ -2360,6 +2393,17 @@ pub const RESCAN_WORKSPACE_PROVIDERS: Op = Op {
     params: &[("orgId", ParamKind::Segment), ("workspace", ParamKind::Segment)],
     query: &[],
     success: 200,
+};
+/// `POST /api/orgs/{orgId}/notifications/destinations/{destinationId}/set-aside/resend`
+///
+/// Tag: Notifications. Success: `202`.
+pub const RESEND_NOTIFICATION_STREAM_SET_ASIDE: Op = Op {
+    id: "resendNotificationStreamSetAside",
+    method: Method::Post,
+    template: "/api/orgs/{orgId}/notifications/destinations/{destinationId}/set-aside/resend",
+    params: &[("orgId", ParamKind::Segment), ("destinationId", ParamKind::Segment)],
+    query: &[],
+    success: 202,
 };
 /// `DELETE /api/orgs/{orgId}/billing/pause`
 ///
@@ -2609,14 +2653,14 @@ pub const SUBMIT_PUBLIC_FORM: Op = Op {
 };
 /// `POST /api/orgs/{orgId}/notifications/destinations/{destinationId}/test`
 ///
-/// Tag: Notifications. Success: `202`.
+/// Tag: Notifications. Success: `200`.
 pub const TEST_NOTIFICATION_DESTINATION: Op = Op {
     id: "testNotificationDestination",
     method: Method::Post,
     template: "/api/orgs/{orgId}/notifications/destinations/{destinationId}/test",
     params: &[("orgId", ParamKind::Segment), ("destinationId", ParamKind::Segment)],
     query: &[],
-    success: 202,
+    success: 200,
 };
 /// `POST /api/orgs/{orgId}/encryption/test`
 ///
@@ -2650,6 +2694,17 @@ pub const TOGGLE_POLICY_ENFORCING: Op = Op {
     params: &[("orgId", ParamKind::Segment), ("id", ParamKind::Segment)],
     query: &[],
     success: 200,
+};
+/// `POST /api/orgs/{orgId}/notifications/destinations/{destinationId}/try-now`
+///
+/// Tag: Notifications. Success: `202`.
+pub const TRY_NOTIFICATION_STREAM_NOW: Op = Op {
+    id: "tryNotificationStreamNow",
+    method: Method::Post,
+    template: "/api/orgs/{orgId}/notifications/destinations/{destinationId}/try-now",
+    params: &[("orgId", ParamKind::Segment), ("destinationId", ParamKind::Segment)],
+    query: &[],
+    success: 202,
 };
 /// `DELETE /v1/modules/{namespace}/{name}/{provider}/{version}/block`
 ///
@@ -3171,6 +3226,10 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &LIST_NOTIFICATION_EVENTS,
     #[allow(deprecated)]
+    &LIST_NOTIFICATION_STREAM_REQUESTS,
+    #[allow(deprecated)]
+    &LIST_NOTIFICATION_STREAM_SET_ASIDE,
+    #[allow(deprecated)]
     &LIST_ORG_EVENTS,
     #[allow(deprecated)]
     &LIST_ORG_MEMBERS,
@@ -3245,6 +3304,8 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &REGISTER_FEATURE_INTEREST,
     #[allow(deprecated)]
+    &RELEASE_ORG_DOMAIN,
+    #[allow(deprecated)]
     &REMOVE_BILLING_CONTACT,
     #[allow(deprecated)]
     &REMOVE_ORG_MEMBER,
@@ -3258,6 +3319,8 @@ pub const ALL: &[&Op] = &[
     &RESCAN_STATE_WORKSPACE,
     #[allow(deprecated)]
     &RESCAN_WORKSPACE_PROVIDERS,
+    #[allow(deprecated)]
+    &RESEND_NOTIFICATION_STREAM_SET_ASIDE,
     #[allow(deprecated)]
     &RESUME_SUBSCRIPTION,
     #[allow(deprecated)]
@@ -3308,6 +3371,8 @@ pub const ALL: &[&Op] = &[
     &TOGGLE_POLICY_ENABLED,
     #[allow(deprecated)]
     &TOGGLE_POLICY_ENFORCING,
+    #[allow(deprecated)]
+    &TRY_NOTIFICATION_STREAM_NOW,
     #[allow(deprecated)]
     &UNBLOCK_MODULE_VERSION,
     #[allow(deprecated)]

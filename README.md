@@ -519,8 +519,9 @@ only what you can see. A bot that runs by itself uses its own bot token
 
 The tools and skills come from the server, so they improve without a new CLI. Two run here:
 
-- `download_module` unpacks a module into a new temporary folder for the agent to read. An
-  archive with a link, a path outside its folder, or too much in it is refused whole.
+- `download_module` unpacks a module into `.terramantle/modules/` in the project, where the agent
+  may read it without asking for each file. Git ignores the folder and `modules publish` leaves it
+  out, so delete it whenever you like. An archive with a link, a path outside its folder, or too much in it is refused whole.
 - `test_policy` runs a Rego draft against a real plan before anything is saved, in an embedded
   engine that is tested against every policy template Terramantle ships.
 

@@ -2,7 +2,7 @@
 # `cargo xtask codegen` reads spec/openapi.json and NEVER the network, so a build
 # is reproducible from this pin alone.
 version = "1.0.0"
-sha256 = "19e559fc97978a626ed7a040bd722dc66d2cd2d2e21a7b138ba55bcc42ea7093"
-source = "packages/worker/openapi/dist/openapi.json"
-origin = "git:3782f6b6b748c77a0d19d10e4882ee0c2d8e04f6"
-paths = 324
+sha256 = "0fb26564290472888659eee2f99df74bb2f63fa6969448579d1171fa53fd2391"
+source = "https://registry.terramantle.dev/openapi.json"
+origin = "deployed"
+paths = 328
