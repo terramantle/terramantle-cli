@@ -25,6 +25,9 @@ use crate::output::{self, relative_time, Style, TableView, DASH};
 pub fn state(command: &StateCommand, cli: &Cli) -> CmdResult {
     match command {
         StateCommand::Ls => state_ls(cli),
+        StateCommand::SlowApplies { days, limit } => {
+            crate::insights::slow_applies(cli, *days, *limit)
+        }
         StateCommand::Versions { workspace } => state_versions(cli, workspace),
         StateCommand::Promote {
             workspace,

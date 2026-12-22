@@ -60,6 +60,8 @@ pub fn dispatch(cli: &Cli) -> CmdResult {
         Command::Lock { command } => lock(command, cli),
         Command::State { command } => crate::state::state(command, cli),
         Command::Plan { command } => crate::plan::plan(command, cli),
+        Command::Exposure(args) => crate::insights::exposure(cli, args),
+        Command::Mcp => crate::mcp::serve(cli),
         Command::Trust { command } => crate::trust::dispatch(command, cli),
         Command::Doctor(args) => crate::doctor::run(cli, args),
         Command::Repo { command } => repo(command, cli),

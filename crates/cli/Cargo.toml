@@ -35,6 +35,13 @@ sha2 = "0.10"
 # Inflating the one zip entry `plan push` reads from a saved plan. Already in the
 # tree through tm-release, so this adds an edge, not a dependency.
 flate2 = "1"
+# Unpacking a module for an agent to read. Already in the tree through tm-release.
+tar = "0.4"
+# Trying a policy draft on a real plan, on this machine, before it is saved. `opa` is
+# not something a person has installed. tests/policy_templates.rs holds it to OPA's answers.
+regorus = "0.15"
+# Fetching a module archive from its signed link, which must NOT carry our bearer.
+ureq = "2"
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]

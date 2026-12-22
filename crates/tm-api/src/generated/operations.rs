@@ -227,6 +227,17 @@ pub const CLOSE_PLAN_BYPASS: Op = Op {
     query: &[],
     success: 200,
 };
+/// `POST /api/orgs/{orgId}/notifications/destinations`
+///
+/// Tag: Notifications. Success: `201`.
+pub const CREATE_NOTIFICATION_DESTINATION: Op = Op {
+    id: "createNotificationDestination",
+    method: Method::Post,
+    template: "/api/orgs/{orgId}/notifications/destinations",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 201,
+};
 /// `POST /api/orgs`
 ///
 /// Tag: Orgs & Members. Success: `201`.
@@ -290,6 +301,17 @@ pub const DELETE_NAMESPACE_MODULE: Op = Op {
     method: Method::Delete,
     template: "/api/namespaces/{namespace}/modules/{name}",
     params: &[("namespace", ParamKind::Segment), ("name", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
+/// `DELETE /api/orgs/{orgId}/notifications/destinations/{destinationId}`
+///
+/// Tag: Notifications. Success: `200`.
+pub const DELETE_NOTIFICATION_DESTINATION: Op = Op {
+    id: "deleteNotificationDestination",
+    method: Method::Delete,
+    template: "/api/orgs/{orgId}/notifications/destinations/{destinationId}",
+    params: &[("orgId", ParamKind::Segment), ("destinationId", ParamKind::Segment)],
     query: &[],
     success: 200,
 };
@@ -633,6 +655,50 @@ pub const GET_ECHO_STATUS: Op = Op {
     query: &[],
     success: 200,
 };
+/// `GET /api/event-schema`
+///
+/// Tag: Public. Success: `200`.
+pub const GET_EVENT_SCHEMA_INDEX: Op = Op {
+    id: "getEventSchemaIndex",
+    method: Method::Get,
+    template: "/api/event-schema",
+    params: &[],
+    query: &[],
+    success: 200,
+};
+/// `GET /api/event-schema/{type}`
+///
+/// Tag: Public. Success: `200`.
+pub const GET_EVENT_TYPE_SCHEMA: Op = Op {
+    id: "getEventTypeSchema",
+    method: Method::Get,
+    template: "/api/event-schema/{type}",
+    params: &[("type", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
+/// `GET /federation/jwks`
+///
+/// Tag: Federation. Success: `200`.
+pub const GET_FEDERATION_JWKS: Op = Op {
+    id: "getFederationJwks",
+    method: Method::Get,
+    template: "/federation/jwks",
+    params: &[],
+    query: &[],
+    success: 200,
+};
+/// `GET /federation/.well-known/openid-configuration`
+///
+/// Tag: Federation. Success: `200`.
+pub const GET_FEDERATION_OPEN_ID_CONFIGURATION: Op = Op {
+    id: "getFederationOpenIdConfiguration",
+    method: Method::Get,
+    template: "/federation/.well-known/openid-configuration",
+    params: &[],
+    query: &[],
+    success: 200,
+};
 /// `GET /health`
 ///
 /// Tag: Meta. Success: `200`.
@@ -763,6 +829,28 @@ pub const GET_ORG_ANALYTICS: Op = Op {
     query: &[],
     success: 200,
 };
+/// `GET /api/v1/{orgId}/apply-performance`
+///
+/// Tag: Agents. Success: `200`.
+pub const GET_ORG_APPLY_PERFORMANCE: Op = Op {
+    id: "getOrgApplyPerformance",
+    method: Method::Get,
+    template: "/api/v1/{orgId}/apply-performance",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &["days", "limit", "workspace"],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/attention`
+///
+/// Tag: Analytics. Success: `200`.
+pub const GET_ORG_ATTENTION: Op = Op {
+    id: "getOrgAttention",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/attention",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
 /// `GET /api/v1/{orgId}/graph`
 ///
 /// Tag: Analytics. Success: `200`.
@@ -772,6 +860,117 @@ pub const GET_ORG_DEPENDENCY_GRAPH: Op = Op {
     template: "/api/v1/{orgId}/graph",
     params: &[("orgId", ParamKind::Segment)],
     query: &[],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/encryption`
+///
+/// Tag: Encryption. Success: `200`.
+pub const GET_ORG_ENCRYPTION: Op = Op {
+    id: "getOrgEncryption",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/encryption",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/encryption/setup`
+///
+/// Tag: Encryption. Success: `200`.
+pub const GET_ORG_ENCRYPTION_SETUP: Op = Op {
+    id: "getOrgEncryptionSetup",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/encryption/setup",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &["format"],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/events/{eventId}`
+///
+/// Tag: Events. Success: `200`.
+pub const GET_ORG_EVENT: Op = Op {
+    id: "getOrgEvent",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/events/{eventId}",
+    params: &[("orgId", ParamKind::Segment), ("eventId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/events/activity`
+///
+/// Tag: Events. Success: `200`.
+pub const GET_ORG_EVENT_ACTIVITY: Op = Op {
+    id: "getOrgEventActivity",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/events/activity",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &["days"],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/events/facets`
+///
+/// Tag: Events. Success: `200`.
+pub const GET_ORG_EVENT_FACETS: Op = Op {
+    id: "getOrgEventFacets",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/events/facets",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[
+        "category",
+        "type",
+        "outcome",
+        "actor",
+        "target_kind",
+        "target_id",
+        "target_key",
+        "verdict",
+        "interaction",
+        "workspace",
+        "policy",
+        "reference",
+        "plan_verdict",
+        "q",
+        "since",
+        "until",
+    ],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/events/per-day`
+///
+/// Tag: Events. Success: `200`.
+pub const GET_ORG_EVENTS_PER_DAY: Op = Op {
+    id: "getOrgEventsPerDay",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/events/per-day",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[
+        "category",
+        "type",
+        "outcome",
+        "actor",
+        "target_kind",
+        "target_id",
+        "target_key",
+        "verdict",
+        "interaction",
+        "workspace",
+        "policy",
+        "reference",
+        "plan_verdict",
+        "q",
+        "since",
+        "until",
+    ],
+    success: 200,
+};
+/// `GET /api/v1/{orgId}/exposure`
+///
+/// Tag: Agents. Success: `200`.
+pub const GET_ORG_EXPOSURE: Op = Op {
+    id: "getOrgExposure",
+    method: Method::Get,
+    template: "/api/v1/{orgId}/exposure",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &["cve", "min_severity", "workspace"],
     success: 200,
 };
 /// `GET /api/orgs/{orgId}/providers/{upstream}/{namespace}/{type}`
@@ -989,6 +1188,21 @@ pub const GET_PLAN_POLICY_CONFIG: Op = Op {
     method: Method::Get,
     template: "/api/v1/{orgId}/plans/policy-config",
     params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
+/// `GET /api/v1/{orgId}/plans/{workspace}/versions/{versionId}/policy-input`
+///
+/// Tag: Plans. Success: `200`.
+pub const GET_PLAN_POLICY_INPUT: Op = Op {
+    id: "getPlanPolicyInput",
+    method: Method::Get,
+    template: "/api/v1/{orgId}/plans/{workspace}/versions/{versionId}/policy-input",
+    params: &[
+        ("orgId", ParamKind::Segment),
+        ("workspace", ParamKind::Segment),
+        ("versionId", ParamKind::Segment),
+    ],
     query: &[],
     success: 200,
 };
@@ -1476,17 +1690,6 @@ pub const LIST_ALL_TOKENS: Op = Op {
     query: &[],
     success: 200,
 };
-/// `GET /api/orgs/{orgId}/billing/audit`
-///
-/// Tag: Billing. Success: `200`.
-pub const LIST_AUDIT_EVENTS: Op = Op {
-    id: "listAuditEvents",
-    method: Method::Get,
-    template: "/api/orgs/{orgId}/billing/audit",
-    params: &[("orgId", ParamKind::Segment)],
-    query: &["limit", "offset", "action", "before"],
-    success: 200,
-};
 /// `GET /api/orgs/{orgId}/billing/contacts`
 ///
 /// Tag: Billing. Success: `200`.
@@ -1494,6 +1697,17 @@ pub const LIST_BILLING_CONTACTS: Op = Op {
     id: "listBillingContacts",
     method: Method::Get,
     template: "/api/orgs/{orgId}/billing/contacts",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/policies/defaults`
+///
+/// Tag: Policies. Success: `200`.
+pub const LIST_DEFAULT_POLICIES: Op = Op {
+    id: "listDefaultPolicies",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/policies/defaults",
     params: &[("orgId", ParamKind::Segment)],
     query: &[],
     success: 200,
@@ -1555,6 +1769,69 @@ pub const LIST_NAMESPACE_MODULES: Op = Op {
     template: "/api/namespaces/{namespace}/modules",
     params: &[("namespace", ParamKind::Segment)],
     query: &["search", "limit", "offset"],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/notifications/deliveries`
+///
+/// Tag: Notifications. Success: `200`.
+pub const LIST_NOTIFICATION_DELIVERIES: Op = Op {
+    id: "listNotificationDeliveries",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/notifications/deliveries",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &["destination", "channel", "status", "cursor", "limit"],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/notifications/destinations`
+///
+/// Tag: Notifications. Success: `200`.
+pub const LIST_NOTIFICATION_DESTINATIONS: Op = Op {
+    id: "listNotificationDestinations",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/notifications/destinations",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/notifications/events`
+///
+/// Tag: Notifications. Success: `200`.
+pub const LIST_NOTIFICATION_EVENTS: Op = Op {
+    id: "listNotificationEvents",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/notifications/events",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
+/// `GET /api/orgs/{orgId}/events`
+///
+/// Tag: Events. Success: `200`.
+pub const LIST_ORG_EVENTS: Op = Op {
+    id: "listOrgEvents",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/events",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[
+        "category",
+        "type",
+        "outcome",
+        "actor",
+        "target_kind",
+        "target_id",
+        "target_key",
+        "verdict",
+        "interaction",
+        "workspace",
+        "policy",
+        "reference",
+        "plan_verdict",
+        "q",
+        "since",
+        "until",
+        "cursor",
+        "limit",
+    ],
     success: 200,
 };
 /// `GET /api/orgs/{orgId}/members`
@@ -1684,6 +1961,7 @@ pub const LIST_POLICY_DECISIONS: Op = Op {
     template: "/api/orgs/{orgId}/policies/decisions",
     params: &[("orgId", ParamKind::Segment)],
     query: &[
+        "days",
         "interaction",
         "verdict",
         "policy_id",
@@ -1742,6 +2020,17 @@ pub const LIST_SEEN_ASNS: Op = Op {
     query: &[],
     success: 200,
 };
+/// `GET /api/v1/{orgId}/state/{workspace}/consumers`
+///
+/// Tag: State Management. Success: `200`.
+pub const LIST_STATE_CONSUMERS: Op = Op {
+    id: "listStateConsumers",
+    method: Method::Get,
+    template: "/api/v1/{orgId}/state/{workspace}/consumers",
+    params: &[("orgId", ParamKind::Segment), ("workspace", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
 /// `GET /api/v1/{orgId}/state/{workspace}/findings`
 ///
 /// Tag: State Management. Success: `200`.
@@ -1797,6 +2086,17 @@ pub const LIST_WORKSPACE_PROVIDERS: Op = Op {
     query: &[],
     success: 200,
 };
+/// `POST /mcp/{orgId}`
+///
+/// Tag: Agents. Success: `200`.
+pub const MCP: Op = Op {
+    id: "mcp",
+    method: Method::Post,
+    template: "/mcp/{orgId}",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
 /// `POST /api/v1/{orgId}/state/{workspace}/plan-bypass`
 ///
 /// Tag: State Management. Success: `200`.
@@ -1816,17 +2116,6 @@ pub const OPEN_STATE_LINEAGE_RESET: Op = Op {
     method: Method::Post,
     template: "/api/v1/{orgId}/state/{workspace}/lineage-reset",
     params: &[("orgId", ParamKind::Segment), ("workspace", ParamKind::Segment)],
-    query: &[],
-    success: 200,
-};
-/// `POST /api/orgs/{orgId}/providers/builds/{jobId}/override`
-///
-/// Tag: Provider Builds. Success: `200`.
-pub const OVERRIDE_BUILD_GATE: Op = Op {
-    id: "overrideBuildGate",
-    method: Method::Post,
-    template: "/api/orgs/{orgId}/providers/builds/{jobId}/override",
-    params: &[("orgId", ParamKind::Segment), ("jobId", ParamKind::Segment)],
     query: &[],
     success: 200,
 };
@@ -1928,6 +2217,17 @@ pub const PUT_ACCESS_RULES: Op = Op {
     id: "putAccessRules",
     method: Method::Put,
     template: "/api/orgs/{orgId}/access-rules",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
+/// `PUT /api/orgs/{orgId}/encryption`
+///
+/// Tag: Encryption. Success: `200`.
+pub const PUT_ORG_ENCRYPTION: Op = Op {
+    id: "putOrgEncryption",
+    method: Method::Put,
+    template: "/api/orgs/{orgId}/encryption",
     params: &[("orgId", ParamKind::Segment)],
     query: &[],
     success: 200,
@@ -2072,6 +2372,17 @@ pub const RESUME_SUBSCRIPTION: Op = Op {
     query: &[],
     success: 200,
 };
+/// `POST /api/orgs/{orgId}/encryption/revoke`
+///
+/// Tag: Encryption. Success: `200`.
+pub const REVOKE_ORG_ENCRYPTION: Op = Op {
+    id: "revokeOrgEncryption",
+    method: Method::Post,
+    template: "/api/orgs/{orgId}/encryption/revoke",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
 /// `DELETE /api/orgs/{orgId}/tokens/{tokenId}`
 ///
 /// Tag: Tokens. Success: `200`.
@@ -2080,6 +2391,28 @@ pub const REVOKE_ORG_TOKEN: Op = Op {
     method: Method::Delete,
     template: "/api/orgs/{orgId}/tokens/{tokenId}",
     params: &[("orgId", ParamKind::Segment), ("tokenId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
+/// `POST /api/orgs/{orgId}/encryption/rewrap`
+///
+/// Tag: Encryption. Success: `202`.
+pub const REWRAP_ORG_ENCRYPTION: Op = Op {
+    id: "rewrapOrgEncryption",
+    method: Method::Post,
+    template: "/api/orgs/{orgId}/encryption/rewrap",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 202,
+};
+/// `POST /api/orgs/{orgId}/notifications/destinations/{destinationId}/rotate-secret`
+///
+/// Tag: Notifications. Success: `200`.
+pub const ROTATE_NOTIFICATION_DESTINATION_SECRET: Op = Op {
+    id: "rotateNotificationDestinationSecret",
+    method: Method::Post,
+    template: "/api/orgs/{orgId}/notifications/destinations/{destinationId}/rotate-secret",
+    params: &[("orgId", ParamKind::Segment), ("destinationId", ParamKind::Segment)],
     query: &[],
     success: 200,
 };
@@ -2155,6 +2488,17 @@ pub const SET_MODULE_VERSION_SERVE_OVERRIDE: Op = Op {
         ("provider", ParamKind::Segment),
         ("version", ParamKind::Segment),
     ],
+    query: &[],
+    success: 200,
+};
+/// `PUT /api/orgs/{orgId}/notifications/email`
+///
+/// Tag: Notifications. Success: `200`.
+pub const SET_NOTIFICATION_EMAIL: Op = Op {
+    id: "setNotificationEmail",
+    method: Method::Put,
+    template: "/api/orgs/{orgId}/notifications/email",
+    params: &[("orgId", ParamKind::Segment)],
     query: &[],
     success: 200,
 };
@@ -2262,6 +2606,28 @@ pub const SUBMIT_PUBLIC_FORM: Op = Op {
     params: &[],
     query: &[],
     success: 201,
+};
+/// `POST /api/orgs/{orgId}/notifications/destinations/{destinationId}/test`
+///
+/// Tag: Notifications. Success: `202`.
+pub const TEST_NOTIFICATION_DESTINATION: Op = Op {
+    id: "testNotificationDestination",
+    method: Method::Post,
+    template: "/api/orgs/{orgId}/notifications/destinations/{destinationId}/test",
+    params: &[("orgId", ParamKind::Segment), ("destinationId", ParamKind::Segment)],
+    query: &[],
+    success: 202,
+};
+/// `POST /api/orgs/{orgId}/encryption/test`
+///
+/// Tag: Encryption. Success: `200`.
+pub const TEST_ORG_ENCRYPTION_KEY: Op = Op {
+    id: "testOrgEncryptionKey",
+    method: Method::Post,
+    template: "/api/orgs/{orgId}/encryption/test",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
 };
 /// `POST /api/orgs/{orgId}/policies/{id}/toggle`
 ///
@@ -2376,6 +2742,28 @@ pub const UPDATE_CONSUMPTION_BLOCK: Op = Op {
     query: &[],
     success: 200,
 };
+/// `PATCH /api/orgs/{orgId}/notifications/destinations/{destinationId}`
+///
+/// Tag: Notifications. Success: `200`.
+pub const UPDATE_NOTIFICATION_DESTINATION: Op = Op {
+    id: "updateNotificationDestination",
+    method: Method::Patch,
+    template: "/api/orgs/{orgId}/notifications/destinations/{destinationId}",
+    params: &[("orgId", ParamKind::Segment), ("destinationId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
+/// `PATCH /api/orgs/{orgId}/agent-access`
+///
+/// Tag: Orgs & Members. Success: `200`.
+pub const UPDATE_ORG_AGENT_ACCESS: Op = Op {
+    id: "updateOrgAgentAccess",
+    method: Method::Patch,
+    template: "/api/orgs/{orgId}/agent-access",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
 /// `PATCH /api/orgs/{orgId}/endpoint-probing`
 ///
 /// Tag: Orgs & Members. Success: `200`.
@@ -2395,17 +2783,6 @@ pub const UPDATE_ORG_MEMBER_ROLE: Op = Op {
     method: Method::Patch,
     template: "/api/orgs/{orgId}/members/{userId}",
     params: &[("orgId", ParamKind::Segment), ("userId", ParamKind::Segment)],
-    query: &[],
-    success: 200,
-};
-/// `PATCH /api/orgs/{orgId}/notifications`
-///
-/// Tag: Orgs & Members. Success: `200`.
-pub const UPDATE_ORG_NOTIFICATIONS: Op = Op {
-    id: "updateOrgNotifications",
-    method: Method::Patch,
-    template: "/api/orgs/{orgId}/notifications",
-    params: &[("orgId", ParamKind::Segment)],
     query: &[],
     success: 200,
 };
@@ -2491,6 +2868,17 @@ pub const UPLOAD_LOCK_FILE: Op = Op {
     query: &[],
     success: 200,
 };
+/// `POST /api/orgs/{orgId}/encryption/verify`
+///
+/// Tag: Encryption. Success: `200`.
+pub const VERIFY_ORG_ENCRYPTION_KEY: Op = Op {
+    id: "verifyOrgEncryptionKey",
+    method: Method::Post,
+    template: "/api/orgs/{orgId}/encryption/verify",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
 /// `POST /api/orgs/{orgId}/providers/{upstream}/{namespace}/{type}/versions/{version}/yank`
 ///
 /// Tag: Provider Builds. Success: `200`.
@@ -2543,6 +2931,8 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &CLOSE_PLAN_BYPASS,
     #[allow(deprecated)]
+    &CREATE_NOTIFICATION_DESTINATION,
+    #[allow(deprecated)]
     &CREATE_ORG,
     #[allow(deprecated)]
     &CREATE_ORG_TOKEN,
@@ -2554,6 +2944,8 @@ pub const ALL: &[&Op] = &[
     &DELETE_ACCESS_RULES,
     #[allow(deprecated)]
     &DELETE_NAMESPACE_MODULE,
+    #[allow(deprecated)]
+    &DELETE_NOTIFICATION_DESTINATION,
     #[allow(deprecated)]
     &DELETE_ORG,
     #[allow(deprecated)]
@@ -2611,6 +3003,14 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &GET_ECHO_STATUS,
     #[allow(deprecated)]
+    &GET_EVENT_SCHEMA_INDEX,
+    #[allow(deprecated)]
+    &GET_EVENT_TYPE_SCHEMA,
+    #[allow(deprecated)]
+    &GET_FEDERATION_JWKS,
+    #[allow(deprecated)]
+    &GET_FEDERATION_OPEN_ID_CONFIGURATION,
+    #[allow(deprecated)]
     &GET_HEALTH,
     #[allow(deprecated)]
     &GET_INVOICE_PDF,
@@ -2631,7 +3031,25 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &GET_ORG_ANALYTICS,
     #[allow(deprecated)]
+    &GET_ORG_APPLY_PERFORMANCE,
+    #[allow(deprecated)]
+    &GET_ORG_ATTENTION,
+    #[allow(deprecated)]
     &GET_ORG_DEPENDENCY_GRAPH,
+    #[allow(deprecated)]
+    &GET_ORG_ENCRYPTION,
+    #[allow(deprecated)]
+    &GET_ORG_ENCRYPTION_SETUP,
+    #[allow(deprecated)]
+    &GET_ORG_EVENT,
+    #[allow(deprecated)]
+    &GET_ORG_EVENT_ACTIVITY,
+    #[allow(deprecated)]
+    &GET_ORG_EVENT_FACETS,
+    #[allow(deprecated)]
+    &GET_ORG_EVENTS_PER_DAY,
+    #[allow(deprecated)]
+    &GET_ORG_EXPOSURE,
     #[allow(deprecated)]
     &GET_ORG_PROVIDER,
     #[allow(deprecated)]
@@ -2660,6 +3078,8 @@ pub const ALL: &[&Op] = &[
     &GET_PLAN_BINARY,
     #[allow(deprecated)]
     &GET_PLAN_POLICY_CONFIG,
+    #[allow(deprecated)]
+    &GET_PLAN_POLICY_INPUT,
     #[allow(deprecated)]
     &GET_PLAN_REPLACEMENTS_BY_PROVIDER,
     #[allow(deprecated)]
@@ -2731,9 +3151,9 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &LIST_ALL_TOKENS,
     #[allow(deprecated)]
-    &LIST_AUDIT_EVENTS,
-    #[allow(deprecated)]
     &LIST_BILLING_CONTACTS,
+    #[allow(deprecated)]
+    &LIST_DEFAULT_POLICIES,
     #[allow(deprecated)]
     &LIST_INSTANCE_POLICIES,
     #[allow(deprecated)]
@@ -2744,6 +3164,14 @@ pub const ALL: &[&Op] = &[
     &LIST_NAMESPACE_MODULE_VERSIONS,
     #[allow(deprecated)]
     &LIST_NAMESPACE_MODULES,
+    #[allow(deprecated)]
+    &LIST_NOTIFICATION_DELIVERIES,
+    #[allow(deprecated)]
+    &LIST_NOTIFICATION_DESTINATIONS,
+    #[allow(deprecated)]
+    &LIST_NOTIFICATION_EVENTS,
+    #[allow(deprecated)]
+    &LIST_ORG_EVENTS,
     #[allow(deprecated)]
     &LIST_ORG_MEMBERS,
     #[allow(deprecated)]
@@ -2775,6 +3203,8 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &LIST_SEEN_ASNS,
     #[allow(deprecated)]
+    &LIST_STATE_CONSUMERS,
+    #[allow(deprecated)]
     &LIST_STATE_FINDINGS,
     #[allow(deprecated)]
     &LIST_STATE_VERSIONS,
@@ -2785,11 +3215,11 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &LIST_WORKSPACE_PROVIDERS,
     #[allow(deprecated)]
+    &MCP,
+    #[allow(deprecated)]
     &OPEN_PLAN_BYPASS,
     #[allow(deprecated)]
     &OPEN_STATE_LINEAGE_RESET,
-    #[allow(deprecated)]
-    &OVERRIDE_BUILD_GATE,
     #[allow(deprecated)]
     &OVERRIDE_MODULE_VERSION_CONSUMABLE,
     #[allow(deprecated)]
@@ -2806,6 +3236,8 @@ pub const ALL: &[&Op] = &[
     &PUSH_STATE,
     #[allow(deprecated)]
     &PUT_ACCESS_RULES,
+    #[allow(deprecated)]
+    &PUT_ORG_ENCRYPTION,
     #[allow(deprecated)]
     &REFRESH_PROVIDER_VCS_STATS,
     #[allow(deprecated)]
@@ -2829,7 +3261,13 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &RESUME_SUBSCRIPTION,
     #[allow(deprecated)]
+    &REVOKE_ORG_ENCRYPTION,
+    #[allow(deprecated)]
     &REVOKE_ORG_TOKEN,
+    #[allow(deprecated)]
+    &REWRAP_ORG_ENCRYPTION,
+    #[allow(deprecated)]
+    &ROTATE_NOTIFICATION_DESTINATION_SECRET,
     #[allow(deprecated)]
     &ROTATE_ORG_TOKEN,
     #[allow(deprecated)]
@@ -2842,6 +3280,8 @@ pub const ALL: &[&Op] = &[
     &SET_MODULE_SERVE_OVERRIDE,
     #[allow(deprecated)]
     &SET_MODULE_VERSION_SERVE_OVERRIDE,
+    #[allow(deprecated)]
+    &SET_NOTIFICATION_EMAIL,
     #[allow(deprecated)]
     &SET_PLAN_POLICY_CONFIG,
     #[allow(deprecated)]
@@ -2861,6 +3301,10 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &SUBMIT_PUBLIC_FORM,
     #[allow(deprecated)]
+    &TEST_NOTIFICATION_DESTINATION,
+    #[allow(deprecated)]
+    &TEST_ORG_ENCRYPTION_KEY,
+    #[allow(deprecated)]
     &TOGGLE_POLICY_ENABLED,
     #[allow(deprecated)]
     &TOGGLE_POLICY_ENFORCING,
@@ -2879,11 +3323,13 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &UPDATE_CONSUMPTION_BLOCK,
     #[allow(deprecated)]
+    &UPDATE_NOTIFICATION_DESTINATION,
+    #[allow(deprecated)]
+    &UPDATE_ORG_AGENT_ACCESS,
+    #[allow(deprecated)]
     &UPDATE_ORG_ENDPOINT_PROBING,
     #[allow(deprecated)]
     &UPDATE_ORG_MEMBER_ROLE,
-    #[allow(deprecated)]
-    &UPDATE_ORG_NOTIFICATIONS,
     #[allow(deprecated)]
     &UPDATE_ORG_PROVIDER,
     #[allow(deprecated)]
@@ -2898,6 +3344,8 @@ pub const ALL: &[&Op] = &[
     &UPDATE_VCS_TRUST,
     #[allow(deprecated)]
     &UPLOAD_LOCK_FILE,
+    #[allow(deprecated)]
+    &VERIFY_ORG_ENCRYPTION_KEY,
     #[allow(deprecated)]
     &YANK_PROVIDER_VERSION,
 ];

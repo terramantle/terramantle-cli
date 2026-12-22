@@ -407,9 +407,10 @@ pub struct ArtefactDeleteResult {
     ///False when objects remain and the rows were therefore left alone. Repeat the call.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub complete: ::std::option::Option<bool>,
-    /**`policy_decisions` rows that now point at a row which is gone. Not a problem to fix —
-the refusal ledger is append-only and its schema says it must outlive its subject — but
-a number the operator should have seen. The console shows them as plain text afterwards.
+    /**Decisions in the event record that are about a row which is now gone. Not a problem
+to fix — the record is append-only and must outlive its subject — but a number the
+operator should have seen. Each still shows the name its target had. `0` also when
+the event record could not be asked: the delete does not fail on the count.
 */
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub dangling_decisions: ::std::option::Option<i64>,
@@ -481,6 +482,205 @@ pub struct AsnName {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<::std::string::String>,
 }
+///`AttentionItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct AttentionItem {
+    ///How many distinct things `count` is spread over. Not capped.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub across: ::std::option::Option<::std::num::NonZeroU64>,
+    ///The headline number. What it counts depends on `kind`; see the table.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub count: ::std::option::Option<::std::num::NonZeroU64>,
+    /**The stable machine code; build the sentence from it. A client must tolerate a kind it
+does not know, since new ones may be added.
+
+| Kind | `count` is | `across` is | `subjects` are |
+| --- | --- | --- | --- |
+| `state_blocked` | workspaces | the same | workspace names |
+| `plan_blocked` | workspaces | the same | workspace names |
+| `override_blocked` | workspaces | the same | workspace names |
+| `quarantined_writes` | refused writes | workspaces | workspace names |
+| `state_critical_findings` | findings | workspaces | workspace names |
+| `module_critical_findings` | findings | modules | `name/provider` |
+| `vulnerable_versions_pulled` | downloads in 30 days | versions | `name/provider version` |
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<AttentionItemKind>,
+    /**Fixed per kind, for the row's status colour. `override_blocked` is `info` because an
+admin did it on purpose.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub severity: ::std::option::Option<AttentionItemSeverity>,
+    /**Up to five names, worst first, so a client can link straight to the thing when
+`across` is 1. This is a sample, not the list: use `across` for the total.
+*/
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub subjects: ::std::vec::Vec<::std::string::String>,
+}
+/**The stable machine code; build the sentence from it. A client must tolerate a kind it
+does not know, since new ones may be added.
+
+| Kind | `count` is | `across` is | `subjects` are |
+| --- | --- | --- | --- |
+| `state_blocked` | workspaces | the same | workspace names |
+| `plan_blocked` | workspaces | the same | workspace names |
+| `override_blocked` | workspaces | the same | workspace names |
+| `quarantined_writes` | refused writes | workspaces | workspace names |
+| `state_critical_findings` | findings | workspaces | workspace names |
+| `module_critical_findings` | findings | modules | `name/provider` |
+| `vulnerable_versions_pulled` | downloads in 30 days | versions | `name/provider version` |
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AttentionItemKind {
+    #[serde(rename = "state_blocked")]
+    StateBlocked,
+    #[serde(rename = "plan_blocked")]
+    PlanBlocked,
+    #[serde(rename = "state_critical_findings")]
+    StateCriticalFindings,
+    #[serde(rename = "module_critical_findings")]
+    ModuleCriticalFindings,
+    #[serde(rename = "quarantined_writes")]
+    QuarantinedWrites,
+    #[serde(rename = "vulnerable_versions_pulled")]
+    VulnerableVersionsPulled,
+    #[serde(rename = "override_blocked")]
+    OverrideBlocked,
+}
+impl ::std::fmt::Display for AttentionItemKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::StateBlocked => f.write_str("state_blocked"),
+            Self::PlanBlocked => f.write_str("plan_blocked"),
+            Self::StateCriticalFindings => f.write_str("state_critical_findings"),
+            Self::ModuleCriticalFindings => f.write_str("module_critical_findings"),
+            Self::QuarantinedWrites => f.write_str("quarantined_writes"),
+            Self::VulnerableVersionsPulled => f.write_str("vulnerable_versions_pulled"),
+            Self::OverrideBlocked => f.write_str("override_blocked"),
+        }
+    }
+}
+impl ::std::str::FromStr for AttentionItemKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "state_blocked" => Ok(Self::StateBlocked),
+            "plan_blocked" => Ok(Self::PlanBlocked),
+            "state_critical_findings" => Ok(Self::StateCriticalFindings),
+            "module_critical_findings" => Ok(Self::ModuleCriticalFindings),
+            "quarantined_writes" => Ok(Self::QuarantinedWrites),
+            "vulnerable_versions_pulled" => Ok(Self::VulnerableVersionsPulled),
+            "override_blocked" => Ok(Self::OverrideBlocked),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AttentionItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AttentionItemKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+/**Fixed per kind, for the row's status colour. `override_blocked` is `info` because an
+admin did it on purpose.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AttentionItemSeverity {
+    #[serde(rename = "critical")]
+    Critical,
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "info")]
+    Info,
+}
+impl ::std::fmt::Display for AttentionItemSeverity {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Critical => f.write_str("critical"),
+            Self::High => f.write_str("high"),
+            Self::Medium => f.write_str("medium"),
+            Self::Info => f.write_str("info"),
+        }
+    }
+}
+impl ::std::str::FromStr for AttentionItemSeverity {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "critical" => Ok(Self::Critical),
+            "high" => Ok(Self::High),
+            "medium" => Ok(Self::Medium),
+            "info" => Ok(Self::Info),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AttentionItemSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AttentionItemSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`AttentionList`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct AttentionList {
+    ///When the list was computed, in epoch milliseconds. Nothing is cached.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub generated_at: ::std::option::Option<i64>,
+    /**Worst severity first, and in a fixed order within a severity so the list does not
+reshuffle between loads. Empty when nothing needs attention.
+*/
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub items: ::std::vec::Vec<AttentionItem>,
+}
 ///`AttestProviderPolicyBlockResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct AttestProviderPolicyBlockResponse {
@@ -504,285 +704,6 @@ pub struct AttestStatePolicyBlockResponse {
     pub message: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub ok: ::std::option::Option<bool>,
-}
-///The governance actions recorded in the audit log.
-#[derive(
-    ::serde::Deserialize,
-    ::serde::Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd
-)]
-pub enum AuditAction {
-    #[serde(rename = "module.publish")]
-    ModulePublish,
-    #[serde(rename = "module.delete")]
-    ModuleDelete,
-    #[serde(rename = "module.deprecate")]
-    ModuleDeprecate,
-    #[serde(rename = "module.undeprecate")]
-    ModuleUndeprecate,
-    #[serde(rename = "module.serve_override")]
-    ModuleServeOverride,
-    #[serde(rename = "module.version_serve_override")]
-    ModuleVersionServeOverride,
-    #[serde(rename = "member.invite")]
-    MemberInvite,
-    #[serde(rename = "member.remove")]
-    MemberRemove,
-    #[serde(rename = "member.role_change")]
-    MemberRoleChange,
-    #[serde(rename = "token.create")]
-    TokenCreate,
-    #[serde(rename = "token.revoke")]
-    TokenRevoke,
-    #[serde(rename = "token.rotate")]
-    TokenRotate,
-    #[serde(rename = "vcs_trust.create")]
-    VcsTrustCreate,
-    #[serde(rename = "vcs_trust.delete")]
-    VcsTrustDelete,
-    #[serde(rename = "billing.upgrade")]
-    BillingUpgrade,
-    #[serde(rename = "billing.downgrade")]
-    BillingDowngrade,
-    #[serde(rename = "billing.cancel_requested")]
-    BillingCancelRequested,
-    #[serde(rename = "billing.cancel_withdrawn")]
-    BillingCancelWithdrawn,
-    #[serde(rename = "billing.pause_scheduled")]
-    BillingPauseScheduled,
-    #[serde(rename = "billing.pause_withdrawn")]
-    BillingPauseWithdrawn,
-    #[serde(rename = "billing.paused")]
-    BillingPaused,
-    #[serde(rename = "billing.resumed")]
-    BillingResumed,
-    #[serde(rename = "billing.contact_added")]
-    BillingContactAdded,
-    #[serde(rename = "billing.contact_removed")]
-    BillingContactRemoved,
-    #[serde(rename = "billing.admin_set")]
-    BillingAdminSet,
-    #[serde(rename = "policy.settings.update")]
-    PolicySettingsUpdate,
-    #[serde(rename = "state.force_unlock")]
-    StateForceUnlock,
-    #[serde(rename = "state.promote_version")]
-    StatePromoteVersion,
-    #[serde(rename = "state.policy.attest")]
-    StatePolicyAttest,
-    #[serde(rename = "state.policy.denied")]
-    StatePolicyDenied,
-    #[serde(rename = "state.remove_resources")]
-    StateRemoveResources,
-    #[serde(rename = "state.serve_override")]
-    StateServeOverride,
-    #[serde(rename = "plan.approve")]
-    PlanApprove,
-    #[serde(rename = "plan.policy_config.update")]
-    PlanPolicyConfigUpdate,
-    #[serde(rename = "state.plan_bypass")]
-    StatePlanBypass,
-    #[serde(rename = "state.quarantine.accept")]
-    StateQuarantineAccept,
-    #[serde(rename = "state.quarantine.discard")]
-    StateQuarantineDiscard,
-    #[serde(rename = "provider.build_requested")]
-    ProviderBuildRequested,
-    #[serde(rename = "provider.auto_patch_requested")]
-    ProviderAutoPatchRequested,
-    #[serde(rename = "provider.build_entitled")]
-    ProviderBuildEntitled,
-    #[serde(rename = "provider.build_override")]
-    ProviderBuildOverride,
-    #[serde(rename = "provider.build_yanked")]
-    ProviderBuildYanked,
-    #[serde(rename = "provider.build_blocklisted")]
-    ProviderBuildBlocklisted,
-    #[serde(rename = "provider.cache_purge")]
-    ProviderCachePurge,
-    #[serde(rename = "provider.rescan")]
-    ProviderRescan,
-    #[serde(rename = "provider.disassociate")]
-    ProviderDisassociate,
-    #[serde(rename = "provider.policy.attest")]
-    ProviderPolicyAttest,
-    #[serde(rename = "provider.policy.denied")]
-    ProviderPolicyDenied,
-    #[serde(rename = "provider.serve_override")]
-    ProviderServeOverride,
-    #[serde(rename = "provider.version_serve_override")]
-    ProviderVersionServeOverride,
-}
-impl ::std::fmt::Display for AuditAction {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        match *self {
-            Self::ModulePublish => f.write_str("module.publish"),
-            Self::ModuleDelete => f.write_str("module.delete"),
-            Self::ModuleDeprecate => f.write_str("module.deprecate"),
-            Self::ModuleUndeprecate => f.write_str("module.undeprecate"),
-            Self::ModuleServeOverride => f.write_str("module.serve_override"),
-            Self::ModuleVersionServeOverride => {
-                f.write_str("module.version_serve_override")
-            }
-            Self::MemberInvite => f.write_str("member.invite"),
-            Self::MemberRemove => f.write_str("member.remove"),
-            Self::MemberRoleChange => f.write_str("member.role_change"),
-            Self::TokenCreate => f.write_str("token.create"),
-            Self::TokenRevoke => f.write_str("token.revoke"),
-            Self::TokenRotate => f.write_str("token.rotate"),
-            Self::VcsTrustCreate => f.write_str("vcs_trust.create"),
-            Self::VcsTrustDelete => f.write_str("vcs_trust.delete"),
-            Self::BillingUpgrade => f.write_str("billing.upgrade"),
-            Self::BillingDowngrade => f.write_str("billing.downgrade"),
-            Self::BillingCancelRequested => f.write_str("billing.cancel_requested"),
-            Self::BillingCancelWithdrawn => f.write_str("billing.cancel_withdrawn"),
-            Self::BillingPauseScheduled => f.write_str("billing.pause_scheduled"),
-            Self::BillingPauseWithdrawn => f.write_str("billing.pause_withdrawn"),
-            Self::BillingPaused => f.write_str("billing.paused"),
-            Self::BillingResumed => f.write_str("billing.resumed"),
-            Self::BillingContactAdded => f.write_str("billing.contact_added"),
-            Self::BillingContactRemoved => f.write_str("billing.contact_removed"),
-            Self::BillingAdminSet => f.write_str("billing.admin_set"),
-            Self::PolicySettingsUpdate => f.write_str("policy.settings.update"),
-            Self::StateForceUnlock => f.write_str("state.force_unlock"),
-            Self::StatePromoteVersion => f.write_str("state.promote_version"),
-            Self::StatePolicyAttest => f.write_str("state.policy.attest"),
-            Self::StatePolicyDenied => f.write_str("state.policy.denied"),
-            Self::StateRemoveResources => f.write_str("state.remove_resources"),
-            Self::StateServeOverride => f.write_str("state.serve_override"),
-            Self::PlanApprove => f.write_str("plan.approve"),
-            Self::PlanPolicyConfigUpdate => f.write_str("plan.policy_config.update"),
-            Self::StatePlanBypass => f.write_str("state.plan_bypass"),
-            Self::StateQuarantineAccept => f.write_str("state.quarantine.accept"),
-            Self::StateQuarantineDiscard => f.write_str("state.quarantine.discard"),
-            Self::ProviderBuildRequested => f.write_str("provider.build_requested"),
-            Self::ProviderAutoPatchRequested => {
-                f.write_str("provider.auto_patch_requested")
-            }
-            Self::ProviderBuildEntitled => f.write_str("provider.build_entitled"),
-            Self::ProviderBuildOverride => f.write_str("provider.build_override"),
-            Self::ProviderBuildYanked => f.write_str("provider.build_yanked"),
-            Self::ProviderBuildBlocklisted => f.write_str("provider.build_blocklisted"),
-            Self::ProviderCachePurge => f.write_str("provider.cache_purge"),
-            Self::ProviderRescan => f.write_str("provider.rescan"),
-            Self::ProviderDisassociate => f.write_str("provider.disassociate"),
-            Self::ProviderPolicyAttest => f.write_str("provider.policy.attest"),
-            Self::ProviderPolicyDenied => f.write_str("provider.policy.denied"),
-            Self::ProviderServeOverride => f.write_str("provider.serve_override"),
-            Self::ProviderVersionServeOverride => {
-                f.write_str("provider.version_serve_override")
-            }
-        }
-    }
-}
-impl ::std::str::FromStr for AuditAction {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        match value {
-            "module.publish" => Ok(Self::ModulePublish),
-            "module.delete" => Ok(Self::ModuleDelete),
-            "module.deprecate" => Ok(Self::ModuleDeprecate),
-            "module.undeprecate" => Ok(Self::ModuleUndeprecate),
-            "module.serve_override" => Ok(Self::ModuleServeOverride),
-            "module.version_serve_override" => Ok(Self::ModuleVersionServeOverride),
-            "member.invite" => Ok(Self::MemberInvite),
-            "member.remove" => Ok(Self::MemberRemove),
-            "member.role_change" => Ok(Self::MemberRoleChange),
-            "token.create" => Ok(Self::TokenCreate),
-            "token.revoke" => Ok(Self::TokenRevoke),
-            "token.rotate" => Ok(Self::TokenRotate),
-            "vcs_trust.create" => Ok(Self::VcsTrustCreate),
-            "vcs_trust.delete" => Ok(Self::VcsTrustDelete),
-            "billing.upgrade" => Ok(Self::BillingUpgrade),
-            "billing.downgrade" => Ok(Self::BillingDowngrade),
-            "billing.cancel_requested" => Ok(Self::BillingCancelRequested),
-            "billing.cancel_withdrawn" => Ok(Self::BillingCancelWithdrawn),
-            "billing.pause_scheduled" => Ok(Self::BillingPauseScheduled),
-            "billing.pause_withdrawn" => Ok(Self::BillingPauseWithdrawn),
-            "billing.paused" => Ok(Self::BillingPaused),
-            "billing.resumed" => Ok(Self::BillingResumed),
-            "billing.contact_added" => Ok(Self::BillingContactAdded),
-            "billing.contact_removed" => Ok(Self::BillingContactRemoved),
-            "billing.admin_set" => Ok(Self::BillingAdminSet),
-            "policy.settings.update" => Ok(Self::PolicySettingsUpdate),
-            "state.force_unlock" => Ok(Self::StateForceUnlock),
-            "state.promote_version" => Ok(Self::StatePromoteVersion),
-            "state.policy.attest" => Ok(Self::StatePolicyAttest),
-            "state.policy.denied" => Ok(Self::StatePolicyDenied),
-            "state.remove_resources" => Ok(Self::StateRemoveResources),
-            "state.serve_override" => Ok(Self::StateServeOverride),
-            "plan.approve" => Ok(Self::PlanApprove),
-            "plan.policy_config.update" => Ok(Self::PlanPolicyConfigUpdate),
-            "state.plan_bypass" => Ok(Self::StatePlanBypass),
-            "state.quarantine.accept" => Ok(Self::StateQuarantineAccept),
-            "state.quarantine.discard" => Ok(Self::StateQuarantineDiscard),
-            "provider.build_requested" => Ok(Self::ProviderBuildRequested),
-            "provider.auto_patch_requested" => Ok(Self::ProviderAutoPatchRequested),
-            "provider.build_entitled" => Ok(Self::ProviderBuildEntitled),
-            "provider.build_override" => Ok(Self::ProviderBuildOverride),
-            "provider.build_yanked" => Ok(Self::ProviderBuildYanked),
-            "provider.build_blocklisted" => Ok(Self::ProviderBuildBlocklisted),
-            "provider.cache_purge" => Ok(Self::ProviderCachePurge),
-            "provider.rescan" => Ok(Self::ProviderRescan),
-            "provider.disassociate" => Ok(Self::ProviderDisassociate),
-            "provider.policy.attest" => Ok(Self::ProviderPolicyAttest),
-            "provider.policy.denied" => Ok(Self::ProviderPolicyDenied),
-            "provider.serve_override" => Ok(Self::ProviderServeOverride),
-            "provider.version_serve_override" => Ok(Self::ProviderVersionServeOverride),
-            _ => Err("invalid value".into()),
-        }
-    }
-}
-impl ::std::convert::TryFrom<&str> for AuditAction {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        value.parse()
-    }
-}
-impl ::std::convert::TryFrom<::std::string::String> for AuditAction {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        value.parse()
-    }
-}
-///`AuditEvent`
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
-pub struct AuditEvent {
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub action: ::std::option::Option<AuditAction>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub actor_email: ::std::option::Option<::std::string::String>,
-    ///`null` for a platform-initiated action with no human actor.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub actor_user_id: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub created_at: ::std::option::Option<Timestamp>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub id: ::std::option::Option<::std::string::String>,
-    /**A **JSON string**, not an object — stored verbatim as written. Shape varies by
-`action`; parse it per action rather than treating it as a stable contract.
-*/
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub metadata: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub resource_id: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub resource_type: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub tenant_id: ::std::option::Option<::std::string::String>,
 }
 ///How operator tooling names a provider version. The owning org is resolved server-side.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -1629,6 +1550,9 @@ impl ::std::convert::TryFrom<::std::string::String> for BillingStateOnboardingSt
 ///Current counts against the counted limits.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct BillingStateUsage {
+    ///Counted only on a tier with `limits.mcpCallsPerDay`; 0 on the others.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub agent_calls_today: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub modules: ::std::option::Option<i64>,
     ///Current members, regardless of activity. Not the billable count.
@@ -1995,7 +1919,7 @@ impl<'de> ::serde::Deserialize<'de> for BuildCompleteBodySourceCommit {
     }
 }
 /**The gates a self-built provider must clear before it is signed. `G2_HIGH` is the
-high-severity tier of `G2`, overridable separately from the rest.
+high-severity tier of `G2`. A blocked build stays blocked: no gate can be overridden.
 */
 #[derive(
     ::serde::Deserialize,
@@ -2058,25 +1982,6 @@ impl ::std::convert::TryFrom<::std::string::String> for BuildGate {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
-}
-///`BuildGateOverrideResult`
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
-pub struct BuildGateOverrideResult {
-    ///Distinct approvers recorded for this finding.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub approvers: ::std::option::Option<i64>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub finding_hash: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub gate: ::std::option::Option<BuildGate>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub ok: ::std::option::Option<bool>,
-    ///Distinct approvers this gate needs.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub required: ::std::option::Option<i64>,
-    ///`false` ⇒ the build is still blocked; more approvers are needed.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub satisfied: ::std::option::Option<bool>,
 }
 /**One platform the build produced. A platform that failed to compile is **excluded** rather
 than reported as failed — publish-what-built.
@@ -2463,6 +2368,12 @@ pub struct DailyPoint {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub date: ::std::option::Option<::std::string::String>,
 }
+///`DeleteNotificationDestinationResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct DeleteNotificationDestinationResponse {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok: ::std::option::Option<bool>,
+}
 ///`DeleteWorkspacePlanPolicyConfigResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct DeleteWorkspacePlanPolicyConfigResponse {
@@ -2613,6 +2524,221 @@ pub struct DownloadWindows {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub total: ::std::option::Option<i64>,
 }
+/**Which key wraps the org's data keys. `clientside` means state arrives already encrypted
+by OpenTofu; what Terramantle stores is additionally wrapped under the managed key.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum EncryptionMode {
+    #[serde(rename = "managed_vault")]
+    ManagedVault,
+    #[serde(rename = "byok_aws_kms")]
+    ByokAwsKms,
+    #[serde(rename = "byok_azure_kv")]
+    ByokAzureKv,
+    #[serde(rename = "clientside")]
+    Clientside,
+}
+impl ::std::fmt::Display for EncryptionMode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ManagedVault => f.write_str("managed_vault"),
+            Self::ByokAwsKms => f.write_str("byok_aws_kms"),
+            Self::ByokAzureKv => f.write_str("byok_azure_kv"),
+            Self::Clientside => f.write_str("clientside"),
+        }
+    }
+}
+impl ::std::str::FromStr for EncryptionMode {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "managed_vault" => Ok(Self::ManagedVault),
+            "byok_aws_kms" => Ok(Self::ByokAwsKms),
+            "byok_azure_kv" => Ok(Self::ByokAzureKv),
+            "clientside" => Ok(Self::Clientside),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EncryptionMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EncryptionMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`EncryptionRewrap`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct EncryptionRewrap {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub completed_at: ::std::option::Option<Timestamp>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub failed: ::std::option::Option<i64>,
+    ///The object that last failed, and why.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_error: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub requested_at: ::std::option::Option<Timestamp>,
+    ///Objects moved onto the current key in this walk.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub rewrapped: ::std::option::Option<i64>,
+    ///Objects looked at in this walk.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub scanned: ::std::option::Option<i64>,
+    /**`running`: objects are still being moved. `stalled`: the walk reached the end with
+objects it could not move, and waits to be asked again. `complete`: everything the
+org has stored is under its current key.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub state: ::std::option::Option<EncryptionRewrapState>,
+}
+/**`running`: objects are still being moved. `stalled`: the walk reached the end with
+objects it could not move, and waits to be asked again. `complete`: everything the
+org has stored is under its current key.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum EncryptionRewrapState {
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "stalled")]
+    Stalled,
+    #[serde(rename = "complete")]
+    Complete,
+}
+impl ::std::fmt::Display for EncryptionRewrapState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Running => f.write_str("running"),
+            Self::Stalled => f.write_str("stalled"),
+            Self::Complete => f.write_str("complete"),
+        }
+    }
+}
+impl ::std::str::FromStr for EncryptionRewrapState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "running" => Ok(Self::Running),
+            "stalled" => Ok(Self::Stalled),
+            "complete" => Ok(Self::Complete),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EncryptionRewrapState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EncryptionRewrapState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`EncryptionSetupFormat`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum EncryptionSetupFormat {
+    #[serde(rename = "aws-terraform")]
+    AwsTerraform,
+    #[serde(rename = "aws-cloudformation")]
+    AwsCloudformation,
+    #[serde(rename = "azure-terraform")]
+    AzureTerraform,
+    #[serde(rename = "azure-bicep")]
+    AzureBicep,
+}
+impl ::std::fmt::Display for EncryptionSetupFormat {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::AwsTerraform => f.write_str("aws-terraform"),
+            Self::AwsCloudformation => f.write_str("aws-cloudformation"),
+            Self::AzureTerraform => f.write_str("azure-terraform"),
+            Self::AzureBicep => f.write_str("azure-bicep"),
+        }
+    }
+}
+impl ::std::str::FromStr for EncryptionSetupFormat {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "aws-terraform" => Ok(Self::AwsTerraform),
+            "aws-cloudformation" => Ok(Self::AwsCloudformation),
+            "azure-terraform" => Ok(Self::AzureTerraform),
+            "azure-bicep" => Ok(Self::AzureBicep),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EncryptionSetupFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EncryptionSetupFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 /**The platform's error body. `error` is a stable machine code — branch on it. `message` is
 for humans and may change at any time.
 */
@@ -2624,6 +2750,2592 @@ pub struct Error {
     ///Human-readable detail. Never parse this.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub message: ::std::option::Option<::std::string::String>,
+}
+///One event as it is stored: what every event carries, and when the record received it. The event's `type` fixes its `category` and the shape of `detail`; each type's own schema is at `GET /api/event-schema/{type}`.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct Event {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub actor: ::std::option::Option<EventActor>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub agent: ::std::option::Option<EventAgent>,
+    ///The kind the Audit page filters by, and what decides how long the event is kept.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub category: ::std::option::Option<EventCategory>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub decision: ::std::option::Option<EventDecision>,
+    ///Everything specific to the event type.
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub detail: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    ///Made by the producer. Sending the same id twice stores one event.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<EventId>,
+    ///When it happened, in epoch milliseconds.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub occurred_at: ::std::option::Option<u64>,
+    ///The organisation the event belongs to. Null for a platform event, which no customer sees. An operator event carries the organisation it was about, when there was one.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub org_id: ::std::option::Option<EventOrgId>,
+    ///`ok`: it happened. `denied`: the caller was not allowed to ask. `refused`: the caller was allowed to ask and the answer was no. `error`: Terramantle failed.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub outcome: ::std::option::Option<EventOutcome>,
+    ///When the event record stored the event, in epoch milliseconds. Set by the record, never by the producer.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub received_at: ::std::option::Option<i64>,
+    ///The id a refusal printed for the user.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub reference: ::std::option::Option<EventReference>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub schema_version: ::std::option::Option<i64>,
+    ///True for an event the demo seeder fabricated. A seeded event is never sent to a destination.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub seeded: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub severity: ::std::option::Option<EventSeverity>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<EventSource>,
+    ///One line of plain text saying what happened. Search runs over this, so a decision's reason goes here.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<EventSummary>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub target: ::std::option::Option<EventTarget>,
+    ///The event type, such as `member.role_changed`.
+    #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_: ::std::option::Option<EventType>,
+}
+///One UTC day of an organisation's activity, counted from its events.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct EventActivityDay {
+    ///Events by kind. A kind with none that day is absent.
+    #[serde(default, skip_serializing_if = ":: std :: collections :: HashMap::is_empty")]
+    pub by_category: ::std::collections::HashMap<::std::string::String, i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub day: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub decisions: ::std::option::Option<EventActivityDayDecisions>,
+    ///Notifications by how they ended (`delivered`, `failed`, `dropped`, `pending`). Tests are not counted.
+    #[serde(default, skip_serializing_if = ":: std :: collections :: HashMap::is_empty")]
+    pub deliveries: ::std::collections::HashMap<::std::string::String, i64>,
+    ///Attempts that were denied, refused or failed, outside policy decisions, failed scans and refused sign-ins, which are counted in their own fields.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub not_ok: ::std::option::Option<i64>,
+    /**Plans pushed, by what the gate made of each: `passed` or `blocked` (`none` only for
+an event that recorded no verdict). This is where a policy check that passed is
+counted. `GET .../events?plan_verdict=passed` is the list behind a count.
+*/
+    #[serde(default, skip_serializing_if = ":: std :: collections :: HashMap::is_empty")]
+    pub plans: ::std::collections::HashMap<::std::string::String, i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub scans: ::std::option::Option<EventActivityDayScans>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sign_ins: ::std::option::Option<EventActivityDaySignIns>,
+}
+///Policy decisions by verdict.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct EventActivityDayDecisions {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub block: ::std::option::Option<i64>,
+    #[serde(rename = "override", skip_serializing_if = "::std::option::Option::is_none")]
+    pub override_: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub warn: ::std::option::Option<i64>,
+}
+///`EventActivityDayScans`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct EventActivityDayScans {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub failed: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policies_failed: ::std::option::Option<i64>,
+    ///Policy checks the day's finished scans ran and passed.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policies_passed: ::std::option::Option<i64>,
+}
+///`EventActivityDaySignIns`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct EventActivityDaySignIns {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub failed: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok: ::std::option::Option<i64>,
+}
+///`EventActivityWindow`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct EventActivityWindow {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub from: ::std::option::Option<::std::string::String>,
+    ///Epoch ms of the UTC midnight that opens the first day.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub since: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub to: ::std::option::Option<::std::string::String>,
+}
+///`EventActor`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct EventActor {
+    ///A token's client id.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client_id: ::std::option::Option<EventActorClientId>,
+    ///The account id, the token's row id, the trust rule's row id, or the component's name.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<EventActorId>,
+    ///What the event said at the time. It becomes "Deleted user" when the account is deleted.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<EventActorName>,
+    ///The sign-in subject. Stored for a pipeline or a token, and for a person only on sign-ins and operator events.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub subject: ::std::option::Option<EventActorSubject>,
+    #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_: ::std::option::Option<EventActorType>,
+}
+///A token's client id.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventActorClientId(::std::string::String);
+impl ::std::ops::Deref for EventActorClientId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventActorClientId> for ::std::string::String {
+    fn from(value: EventActorClientId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventActorClientId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventActorClientId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventActorClientId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventActorClientId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The account id, the token's row id, the trust rule's row id, or the component's name.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventActorId(::std::string::String);
+impl ::std::ops::Deref for EventActorId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventActorId> for ::std::string::String {
+    fn from(value: EventActorId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventActorId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventActorId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventActorId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventActorId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///What the event said at the time. It becomes "Deleted user" when the account is deleted.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventActorName(::std::string::String);
+impl ::std::ops::Deref for EventActorName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventActorName> for ::std::string::String {
+    fn from(value: EventActorName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventActorName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 320usize {
+            return Err("longer than 320 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventActorName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventActorName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventActorName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The sign-in subject. Stored for a pipeline or a token, and for a person only on sign-ins and operator events.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventActorSubject(::std::string::String);
+impl ::std::ops::Deref for EventActorSubject {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventActorSubject> for ::std::string::String {
+    fn from(value: EventActorSubject) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventActorSubject {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 512usize {
+            return Err("longer than 512 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventActorSubject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventActorSubject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventActorSubject {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventActorType`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum EventActorType {
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "token")]
+    Token,
+    #[serde(rename = "pipeline")]
+    Pipeline,
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "operator")]
+    Operator,
+}
+impl ::std::fmt::Display for EventActorType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::User => f.write_str("user"),
+            Self::Token => f.write_str("token"),
+            Self::Pipeline => f.write_str("pipeline"),
+            Self::System => f.write_str("system"),
+            Self::Operator => f.write_str("operator"),
+        }
+    }
+}
+impl ::std::str::FromStr for EventActorType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "user" => Ok(Self::User),
+            "token" => Ok(Self::Token),
+            "pipeline" => Ok(Self::Pipeline),
+            "system" => Ok(Self::System),
+            "operator" => Ok(Self::Operator),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventActorType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventActorType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///Present when an agent made the request for the actor, who is still the one responsible. Absent means no agent is known, not that a person was proved.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct EventAgent {
+    ///What the client calls itself, such as `claude-code`. Its own claim.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client: ::std::option::Option<EventAgentClient>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<EventAgentVersion>,
+}
+///What the client calls itself, such as `claude-code`. Its own claim.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventAgentClient(::std::string::String);
+impl ::std::ops::Deref for EventAgentClient {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventAgentClient> for ::std::string::String {
+    fn from(value: EventAgentClient) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventAgentClient {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventAgentClient {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventAgentClient {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventAgentClient {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventAgentVersion`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventAgentVersion(::std::string::String);
+impl ::std::ops::Deref for EventAgentVersion {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventAgentVersion> for ::std::string::String {
+    fn from(value: EventAgentVersion) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventAgentVersion {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventAgentVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventAgentVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventAgentVersion {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The kind the Audit page filters by, and what decides how long the event is kept.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum EventCategory {
+    #[serde(rename = "audit")]
+    Audit,
+    #[serde(rename = "decision")]
+    Decision,
+    #[serde(rename = "run")]
+    Run,
+    #[serde(rename = "access")]
+    Access,
+    #[serde(rename = "identity")]
+    Identity,
+    #[serde(rename = "activity")]
+    Activity,
+    #[serde(rename = "operator")]
+    Operator,
+}
+impl ::std::fmt::Display for EventCategory {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Audit => f.write_str("audit"),
+            Self::Decision => f.write_str("decision"),
+            Self::Run => f.write_str("run"),
+            Self::Access => f.write_str("access"),
+            Self::Identity => f.write_str("identity"),
+            Self::Activity => f.write_str("activity"),
+            Self::Operator => f.write_str("operator"),
+        }
+    }
+}
+impl ::std::str::FromStr for EventCategory {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "audit" => Ok(Self::Audit),
+            "decision" => Ok(Self::Decision),
+            "run" => Ok(Self::Run),
+            "access" => Ok(Self::Access),
+            "identity" => Ok(Self::Identity),
+            "activity" => Ok(Self::Activity),
+            "operator" => Ok(Self::Operator),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventCategory {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventCategory {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///Present on decision events only.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct EventDecision {
+    ///Where it happened, such as `state.lock` or `module.download`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub interaction: ::std::option::Option<EventDecisionInteraction>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy_id: ::std::option::Option<EventDecisionPolicyId>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy_name: ::std::option::Option<EventDecisionPolicyName>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<EventDecisionSource>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub verdict: ::std::option::Option<EventDecisionVerdict>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspace_id: ::std::option::Option<EventDecisionWorkspaceId>,
+}
+///Where it happened, such as `state.lock` or `module.download`.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventDecisionInteraction(::std::string::String);
+impl ::std::ops::Deref for EventDecisionInteraction {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventDecisionInteraction> for ::std::string::String {
+    fn from(value: EventDecisionInteraction) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventDecisionInteraction {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventDecisionInteraction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventDecisionInteraction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventDecisionInteraction {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventDecisionPolicyId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventDecisionPolicyId(::std::string::String);
+impl ::std::ops::Deref for EventDecisionPolicyId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventDecisionPolicyId> for ::std::string::String {
+    fn from(value: EventDecisionPolicyId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventDecisionPolicyId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventDecisionPolicyId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventDecisionPolicyId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventDecisionPolicyId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventDecisionPolicyName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventDecisionPolicyName(::std::string::String);
+impl ::std::ops::Deref for EventDecisionPolicyName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventDecisionPolicyName> for ::std::string::String {
+    fn from(value: EventDecisionPolicyName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventDecisionPolicyName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 256usize {
+            return Err("longer than 256 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventDecisionPolicyName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventDecisionPolicyName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventDecisionPolicyName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventDecisionSource`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum EventDecisionSource {
+    #[serde(rename = "builtin")]
+    Builtin,
+    #[serde(rename = "opa")]
+    Opa,
+    #[serde(rename = "scan")]
+    Scan,
+    #[serde(rename = "manual")]
+    Manual,
+    #[serde(rename = "serve_override")]
+    ServeOverride,
+    #[serde(rename = "block_all")]
+    BlockAll,
+}
+impl ::std::fmt::Display for EventDecisionSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Builtin => f.write_str("builtin"),
+            Self::Opa => f.write_str("opa"),
+            Self::Scan => f.write_str("scan"),
+            Self::Manual => f.write_str("manual"),
+            Self::ServeOverride => f.write_str("serve_override"),
+            Self::BlockAll => f.write_str("block_all"),
+        }
+    }
+}
+impl ::std::str::FromStr for EventDecisionSource {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "builtin" => Ok(Self::Builtin),
+            "opa" => Ok(Self::Opa),
+            "scan" => Ok(Self::Scan),
+            "manual" => Ok(Self::Manual),
+            "serve_override" => Ok(Self::ServeOverride),
+            "block_all" => Ok(Self::BlockAll),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventDecisionSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventDecisionSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`EventDecisionVerdict`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum EventDecisionVerdict {
+    #[serde(rename = "block")]
+    Block,
+    #[serde(rename = "warn")]
+    Warn,
+    #[serde(rename = "override")]
+    Override,
+}
+impl ::std::fmt::Display for EventDecisionVerdict {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Block => f.write_str("block"),
+            Self::Warn => f.write_str("warn"),
+            Self::Override => f.write_str("override"),
+        }
+    }
+}
+impl ::std::str::FromStr for EventDecisionVerdict {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "block" => Ok(Self::Block),
+            "warn" => Ok(Self::Warn),
+            "override" => Ok(Self::Override),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventDecisionVerdict {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventDecisionVerdict {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`EventDecisionWorkspaceId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventDecisionWorkspaceId(::std::string::String);
+impl ::std::ops::Deref for EventDecisionWorkspaceId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventDecisionWorkspaceId> for ::std::string::String {
+    fn from(value: EventDecisionWorkspaceId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventDecisionWorkspaceId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventDecisionWorkspaceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventDecisionWorkspaceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventDecisionWorkspaceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///Made by the producer. Sending the same id twice stores one event.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventId(::std::string::String);
+impl ::std::ops::Deref for EventId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventId> for ::std::string::String {
+    fn from(value: EventId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::new(
+                    "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The organisation the event belongs to. Null for a platform event, which no customer sees. An operator event carries the organisation it was about, when there was one.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventOrgId(::std::string::String);
+impl ::std::ops::Deref for EventOrgId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventOrgId> for ::std::string::String {
+    fn from(value: EventOrgId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventOrgId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventOrgId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventOrgId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventOrgId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`ok`: it happened. `denied`: the caller was not allowed to ask. `refused`: the caller was allowed to ask and the answer was no. `error`: Terramantle failed.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum EventOutcome {
+    #[serde(rename = "ok")]
+    Ok,
+    #[serde(rename = "denied")]
+    Denied,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "error")]
+    Error,
+}
+impl ::std::fmt::Display for EventOutcome {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Ok => f.write_str("ok"),
+            Self::Denied => f.write_str("denied"),
+            Self::Refused => f.write_str("refused"),
+            Self::Error => f.write_str("error"),
+        }
+    }
+}
+impl ::std::str::FromStr for EventOutcome {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "ok" => Ok(Self::Ok),
+            "denied" => Ok(Self::Denied),
+            "refused" => Ok(Self::Refused),
+            "error" => Ok(Self::Error),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The id a refusal printed for the user.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventReference(::std::string::String);
+impl ::std::ops::Deref for EventReference {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventReference> for ::std::string::String {
+    fn from(value: EventReference) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventReference {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventReference {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventReference {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventReference {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventSchemaIndex`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct EventSchemaIndex {
+    ///The JSON Schema (draft 2020-12) of what every event carries.
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub envelope: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    ///Every event type a customer can receive, in name order.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub types: ::std::vec::Vec<EventSchemaIndexTypesItem>,
+}
+///`EventSchemaIndexTypesItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct EventSchemaIndexTypesItem {
+    ///The kind the Audit page filters by, and what decides how long the event is kept.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub category: ::std::option::Option<EventSchemaIndexTypesItemCategory>,
+    ///What a person reads. Not a contract.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<::std::string::String>,
+    ///The path of the type's complete schema.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub schema: ::std::option::Option<::std::string::String>,
+    /**The type's default. One event can be higher: a scan takes the severity of its
+worst finding, and a refused or denied attempt is at least `medium`.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub severity: ::std::option::Option<EventSchemaIndexTypesItemSeverity>,
+    ///The event type. Stable; this is the contract.
+    #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_: ::std::option::Option<::std::string::String>,
+}
+///The kind the Audit page filters by, and what decides how long the event is kept.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum EventSchemaIndexTypesItemCategory {
+    #[serde(rename = "audit")]
+    Audit,
+    #[serde(rename = "decision")]
+    Decision,
+    #[serde(rename = "run")]
+    Run,
+    #[serde(rename = "access")]
+    Access,
+    #[serde(rename = "identity")]
+    Identity,
+    #[serde(rename = "activity")]
+    Activity,
+}
+impl ::std::fmt::Display for EventSchemaIndexTypesItemCategory {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Audit => f.write_str("audit"),
+            Self::Decision => f.write_str("decision"),
+            Self::Run => f.write_str("run"),
+            Self::Access => f.write_str("access"),
+            Self::Identity => f.write_str("identity"),
+            Self::Activity => f.write_str("activity"),
+        }
+    }
+}
+impl ::std::str::FromStr for EventSchemaIndexTypesItemCategory {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "audit" => Ok(Self::Audit),
+            "decision" => Ok(Self::Decision),
+            "run" => Ok(Self::Run),
+            "access" => Ok(Self::Access),
+            "identity" => Ok(Self::Identity),
+            "activity" => Ok(Self::Activity),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSchemaIndexTypesItemCategory {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for EventSchemaIndexTypesItemCategory {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+/**The type's default. One event can be higher: a scan takes the severity of its
+worst finding, and a refused or denied attempt is at least `medium`.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum EventSchemaIndexTypesItemSeverity {
+    #[serde(rename = "info")]
+    Info,
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "critical")]
+    Critical,
+}
+impl ::std::fmt::Display for EventSchemaIndexTypesItemSeverity {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Info => f.write_str("info"),
+            Self::Low => f.write_str("low"),
+            Self::Medium => f.write_str("medium"),
+            Self::High => f.write_str("high"),
+            Self::Critical => f.write_str("critical"),
+        }
+    }
+}
+impl ::std::str::FromStr for EventSchemaIndexTypesItemSeverity {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "info" => Ok(Self::Info),
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            "critical" => Ok(Self::Critical),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSchemaIndexTypesItemSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for EventSchemaIndexTypesItemSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`EventSeverity`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum EventSeverity {
+    #[serde(rename = "info")]
+    Info,
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "critical")]
+    Critical,
+}
+impl ::std::fmt::Display for EventSeverity {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Info => f.write_str("info"),
+            Self::Low => f.write_str("low"),
+            Self::Medium => f.write_str("medium"),
+            Self::High => f.write_str("high"),
+            Self::Critical => f.write_str("critical"),
+        }
+    }
+}
+impl ::std::str::FromStr for EventSeverity {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "info" => Ok(Self::Info),
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            "critical" => Ok(Self::Critical),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The request behind the event. Absent when there was none: a webhook, a cron, a scanner's report.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct EventSource {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub address: ::std::option::Option<EventSourceAddress>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client: ::std::option::Option<EventSourceClient>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client_version: ::std::option::Option<EventSourceClientVersion>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub country: ::std::option::Option<EventSourceCountry>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub method: ::std::option::Option<EventSourceMethod>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<EventSourcePath>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub request_id: ::std::option::Option<EventSourceRequestId>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub trace_id: ::std::option::Option<EventSourceTraceId>,
+    ///The full text. Stored only on sign-ins and operator events.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub user_agent: ::std::option::Option<EventSourceUserAgent>,
+}
+///`EventSourceAddress`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventSourceAddress(::std::string::String);
+impl ::std::ops::Deref for EventSourceAddress {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventSourceAddress> for ::std::string::String {
+    fn from(value: EventSourceAddress) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventSourceAddress {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSourceAddress {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventSourceAddress {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventSourceAddress {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventSourceClient`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventSourceClient(::std::string::String);
+impl ::std::ops::Deref for EventSourceClient {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventSourceClient> for ::std::string::String {
+    fn from(value: EventSourceClient) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventSourceClient {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSourceClient {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventSourceClient {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventSourceClient {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventSourceClientVersion`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventSourceClientVersion(::std::string::String);
+impl ::std::ops::Deref for EventSourceClientVersion {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventSourceClientVersion> for ::std::string::String {
+    fn from(value: EventSourceClientVersion) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventSourceClientVersion {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSourceClientVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventSourceClientVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventSourceClientVersion {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventSourceCountry`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventSourceCountry(::std::string::String);
+impl ::std::ops::Deref for EventSourceCountry {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventSourceCountry> for ::std::string::String {
+    fn from(value: EventSourceCountry) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventSourceCountry {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 8usize {
+            return Err("longer than 8 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSourceCountry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventSourceCountry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventSourceCountry {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventSourceMethod`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventSourceMethod(::std::string::String);
+impl ::std::ops::Deref for EventSourceMethod {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventSourceMethod> for ::std::string::String {
+    fn from(value: EventSourceMethod) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventSourceMethod {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 16usize {
+            return Err("longer than 16 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSourceMethod {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventSourceMethod {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventSourceMethod {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventSourcePath`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventSourcePath(::std::string::String);
+impl ::std::ops::Deref for EventSourcePath {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventSourcePath> for ::std::string::String {
+    fn from(value: EventSourcePath) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventSourcePath {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSourcePath {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventSourcePath {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventSourcePath {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventSourceRequestId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventSourceRequestId(::std::string::String);
+impl ::std::ops::Deref for EventSourceRequestId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventSourceRequestId> for ::std::string::String {
+    fn from(value: EventSourceRequestId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventSourceRequestId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSourceRequestId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventSourceRequestId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventSourceRequestId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventSourceTraceId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventSourceTraceId(::std::string::String);
+impl ::std::ops::Deref for EventSourceTraceId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventSourceTraceId> for ::std::string::String {
+    fn from(value: EventSourceTraceId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventSourceTraceId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSourceTraceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventSourceTraceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventSourceTraceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The full text. Stored only on sign-ins and operator events.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventSourceUserAgent(::std::string::String);
+impl ::std::ops::Deref for EventSourceUserAgent {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventSourceUserAgent> for ::std::string::String {
+    fn from(value: EventSourceUserAgent) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventSourceUserAgent {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 512usize {
+            return Err("longer than 512 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSourceUserAgent {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventSourceUserAgent {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventSourceUserAgent {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///One line of plain text saying what happened. Search runs over this, so a decision's reason goes here.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventSummary(::std::string::String);
+impl ::std::ops::Deref for EventSummary {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventSummary> for ::std::string::String {
+    fn from(value: EventSummary) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventSummary {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 500usize {
+            return Err("longer than 500 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventSummary {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventSummary {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventSummary {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EventTarget`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct EventTarget {
+    ///The row id.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<EventTargetId>,
+    ///A machine key a row can be linked from, such as `workspace:<name>`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub key: ::std::option::Option<EventTargetKey>,
+    ///What the event is about. Each event type fixes this where it has one.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<EventTargetKind>,
+    ///The name a person would use.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<EventTargetLabel>,
+}
+///The row id.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventTargetId(::std::string::String);
+impl ::std::ops::Deref for EventTargetId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventTargetId> for ::std::string::String {
+    fn from(value: EventTargetId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventTargetId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventTargetId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventTargetId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventTargetId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///A machine key a row can be linked from, such as `workspace:<name>`.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventTargetKey(::std::string::String);
+impl ::std::ops::Deref for EventTargetKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventTargetKey> for ::std::string::String {
+    fn from(value: EventTargetKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventTargetKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 512usize {
+            return Err("longer than 512 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventTargetKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventTargetKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventTargetKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///What the event is about. Each event type fixes this where it has one.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventTargetKind(::std::string::String);
+impl ::std::ops::Deref for EventTargetKind {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventTargetKind> for ::std::string::String {
+    fn from(value: EventTargetKind) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventTargetKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventTargetKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventTargetKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventTargetKind {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The name a person would use.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventTargetLabel(::std::string::String);
+impl ::std::ops::Deref for EventTargetLabel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventTargetLabel> for ::std::string::String {
+    fn from(value: EventTargetLabel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventTargetLabel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 512usize {
+            return Err("longer than 512 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventTargetLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventTargetLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventTargetLabel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The event type, such as `member.role_changed`.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EventType(::std::string::String);
+impl ::std::ops::Deref for EventType {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EventType> for ::std::string::String {
+    fn from(value: EventType) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EventType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^(platform\\.)?[a-z_]+\\.[a-z_]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^(platform\\.)?[a-z_]+\\.[a-z_]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for EventType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EventType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EventType {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`ExposureWorkspaceRef`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ExposureWorkspaceRef {
+    ///When that evidence was recorded, epoch ms.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub as_of: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub evidence: ::std::option::Option<ExposureWorkspaceRefEvidence>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub repository: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspace: ::std::option::Option<::std::string::String>,
+}
+///`ExposureWorkspaceRefEvidence`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ExposureWorkspaceRefEvidence {
+    #[serde(rename = "applied_plan")]
+    AppliedPlan,
+    #[serde(rename = "lock_file")]
+    LockFile,
+    #[serde(rename = "latest_plan")]
+    LatestPlan,
+}
+impl ::std::fmt::Display for ExposureWorkspaceRefEvidence {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::AppliedPlan => f.write_str("applied_plan"),
+            Self::LockFile => f.write_str("lock_file"),
+            Self::LatestPlan => f.write_str("latest_plan"),
+        }
+    }
+}
+impl ::std::str::FromStr for ExposureWorkspaceRefEvidence {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "applied_plan" => Ok(Self::AppliedPlan),
+            "lock_file" => Ok(Self::LockFile),
+            "latest_plan" => Ok(Self::LatestPlan),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ExposureWorkspaceRefEvidence {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ExposureWorkspaceRefEvidence {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`FederationJwks`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct FederationJwks {
+    ///The signing key, then the key that will sign next when a rotation is under way. Empty when the deployment has no signing key.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub keys: ::std::vec::Vec<FederationJwksKeysItem>,
+}
+///`FederationJwksKeysItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct FederationJwksKeysItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub alg: ::std::option::Option<FederationJwksKeysItemAlg>,
+    ///The public exponent, base64url.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub e: ::std::option::Option<::std::string::String>,
+    ///The key's RFC 7638 thumbprint.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub kid: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub kty: ::std::option::Option<FederationJwksKeysItemKty>,
+    ///The modulus, base64url.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub n: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "use", skip_serializing_if = "::std::option::Option::is_none")]
+    pub use_: ::std::option::Option<FederationJwksKeysItemUse>,
+}
+///`FederationJwksKeysItemAlg`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum FederationJwksKeysItemAlg {
+    #[serde(rename = "RS256")]
+    Rs256,
+}
+impl ::std::fmt::Display for FederationJwksKeysItemAlg {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Rs256 => f.write_str("RS256"),
+        }
+    }
+}
+impl ::std::str::FromStr for FederationJwksKeysItemAlg {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "RS256" => Ok(Self::Rs256),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for FederationJwksKeysItemAlg {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for FederationJwksKeysItemAlg {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`FederationJwksKeysItemKty`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum FederationJwksKeysItemKty {
+    #[serde(rename = "RSA")]
+    Rsa,
+}
+impl ::std::fmt::Display for FederationJwksKeysItemKty {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Rsa => f.write_str("RSA"),
+        }
+    }
+}
+impl ::std::str::FromStr for FederationJwksKeysItemKty {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "RSA" => Ok(Self::Rsa),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for FederationJwksKeysItemKty {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for FederationJwksKeysItemKty {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`FederationJwksKeysItemUse`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum FederationJwksKeysItemUse {
+    #[serde(rename = "sig")]
+    Sig,
+}
+impl ::std::fmt::Display for FederationJwksKeysItemUse {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Sig => f.write_str("sig"),
+        }
+    }
+}
+impl ::std::str::FromStr for FederationJwksKeysItemUse {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "sig" => Ok(Self::Sig),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for FederationJwksKeysItemUse {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for FederationJwksKeysItemUse {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`FederationOpenIdConfiguration`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct FederationOpenIdConfiguration {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub claims_supported: ::std::vec::Vec<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub id_token_signing_alg_values_supported: ::std::vec::Vec<::std::string::String>,
+    ///The `iss` of every token, and the URL to create an identity provider for. No trailing slash.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub issuer: ::std::option::Option<::std::string::String>,
+    ///`<issuer>/jwks`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub jwks_uri: ::std::option::Option<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub response_types_supported: ::std::vec::Vec<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub subject_types_supported: ::std::vec::Vec<::std::string::String>,
 }
 /**Tool-agnostic finding category. The underlying scanner tool that produced
 the finding is internal-only and is never surfaced in public API responses.
@@ -3005,6 +5717,32 @@ pub struct GetCurrentUserResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub user: ::std::option::Option<User>,
 }
+///A JSON Schema document (draft 2020-12).
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct GetEventTypeSchemaResponse(
+    pub ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+);
+impl ::std::ops::Deref for GetEventTypeSchemaResponse {
+    type Target = ::serde_json::Map<::std::string::String, ::serde_json::Value>;
+    fn deref(&self) -> &::serde_json::Map<::std::string::String, ::serde_json::Value> {
+        &self.0
+    }
+}
+impl ::std::convert::From<GetEventTypeSchemaResponse>
+for ::serde_json::Map<::std::string::String, ::serde_json::Value> {
+    fn from(value: GetEventTypeSchemaResponse) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json::Value>>
+for GetEventTypeSchemaResponse {
+    fn from(
+        value: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    ) -> Self {
+        Self(value)
+    }
+}
 ///`GetHealthResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct GetHealthResponse {
@@ -3039,23 +5777,154 @@ for GetOpenApiJsonResponse {
         Self(value)
     }
 }
+///`GetOrgEncryptionSetupResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct GetOrgEncryptionSetupResponse {
+    ///The template text.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub content: ::std::option::Option<::std::string::String>,
+    ///A name to save it under.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub filename: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub format: ::std::option::Option<EncryptionSetupFormat>,
+}
+///`GetOrgEventActivityResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct GetOrgEventActivityResponse {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub days: ::std::vec::Vec<EventActivityDay>,
+    ///Days each kind is kept on the organisation's plan. `null` is for as long as the account exists.
+    #[serde(default, skip_serializing_if = ":: std :: collections :: HashMap::is_empty")]
+    pub retention_days: ::std::collections::HashMap<
+        ::std::string::String,
+        ::std::option::Option<i64>,
+    >,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub window: ::std::option::Option<EventActivityWindow>,
+}
+///`GetOrgEventsPerDayResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct GetOrgEventsPerDayResponse {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub days: ::std::vec::Vec<GetOrgEventsPerDayResponseDaysItem>,
+}
+///`GetOrgEventsPerDayResponseDaysItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct GetOrgEventsPerDayResponseDaysItem {
+    ///UTC day, `YYYY-MM-DD`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub day: ::std::option::Option<::std::string::String>,
+    ///Events that day whose outcome was not `ok`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub not_ok: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub total: ::std::option::Option<i64>,
+}
 ///`GetOrgSettingsResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct GetOrgSettingsResponse {
+    ///See `updateOrgAgentAccess`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub agent_access: ::std::option::Option<GetOrgSettingsResponseAgentAccess>,
     ///See `updateOrgEndpointProbing`.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub endpoint_probe_enabled: ::std::option::Option<bool>,
     ///See `updateOrgStateAccess`.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub human_state_protocol_blocked: ::std::option::Option<bool>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub provider_update_notifications: ::std::option::Option<NotificationCadence>,
+}
+///See `updateOrgAgentAccess`.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum GetOrgSettingsResponseAgentAccess {
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "draft")]
+    Draft,
+}
+impl ::std::fmt::Display for GetOrgSettingsResponseAgentAccess {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Off => f.write_str("off"),
+            Self::Read => f.write_str("read"),
+            Self::Draft => f.write_str("draft"),
+        }
+    }
+}
+impl ::std::str::FromStr for GetOrgSettingsResponseAgentAccess {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "off" => Ok(Self::Off),
+            "read" => Ok(Self::Read),
+            "draft" => Ok(Self::Draft),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GetOrgSettingsResponseAgentAccess {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for GetOrgSettingsResponseAgentAccess {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`GetPlanPolicyConfigResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct GetPlanPolicyConfigResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub config: ::std::option::Option<GateConfig>,
+}
+///`GetPlanPolicyInputResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct GetPlanPolicyInputResponse(
+    pub ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+);
+impl ::std::ops::Deref for GetPlanPolicyInputResponse {
+    type Target = ::serde_json::Map<::std::string::String, ::serde_json::Value>;
+    fn deref(&self) -> &::serde_json::Map<::std::string::String, ::serde_json::Value> {
+        &self.0
+    }
+}
+impl ::std::convert::From<GetPlanPolicyInputResponse>
+for ::serde_json::Map<::std::string::String, ::serde_json::Value> {
+    fn from(value: GetPlanPolicyInputResponse) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json::Value>>
+for GetPlanPolicyInputResponse {
+    fn from(
+        value: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    ) -> Self {
+        Self(value)
+    }
 }
 ///`GetPlanReplacementsByProviderResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -4067,17 +6936,273 @@ pub struct JoinDemoOrgResponseOrg {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub slug: ::std::option::Option<::std::string::String>,
 }
+/**Why the key service could not do it. `kms_unavailable` is worth retrying. `kms_denied`
+and `key_not_found` mean the org's cloud refused, or the key is gone: somebody has to
+change something there.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum KeyServiceErrorCode {
+    #[serde(rename = "kms_unavailable")]
+    KmsUnavailable,
+    #[serde(rename = "kms_denied")]
+    KmsDenied,
+    #[serde(rename = "kms_not_configured")]
+    KmsNotConfigured,
+    #[serde(rename = "key_revoked")]
+    KeyRevoked,
+    #[serde(rename = "key_not_found")]
+    KeyNotFound,
+    #[serde(rename = "bad_request")]
+    BadRequest,
+}
+impl ::std::fmt::Display for KeyServiceErrorCode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::KmsUnavailable => f.write_str("kms_unavailable"),
+            Self::KmsDenied => f.write_str("kms_denied"),
+            Self::KmsNotConfigured => f.write_str("kms_not_configured"),
+            Self::KeyRevoked => f.write_str("key_revoked"),
+            Self::KeyNotFound => f.write_str("key_not_found"),
+            Self::BadRequest => f.write_str("bad_request"),
+        }
+    }
+}
+impl ::std::str::FromStr for KeyServiceErrorCode {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "kms_unavailable" => Ok(Self::KmsUnavailable),
+            "kms_denied" => Ok(Self::KmsDenied),
+            "kms_not_configured" => Ok(Self::KmsNotConfigured),
+            "key_revoked" => Ok(Self::KeyRevoked),
+            "key_not_found" => Ok(Self::KeyNotFound),
+            "bad_request" => Ok(Self::BadRequest),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for KeyServiceErrorCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for KeyServiceErrorCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`KeyTestResult`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum KeyTestResult {
+    Variant0 {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        elapsed_ms: ::std::option::Option<i64>,
+        ///The key that was used. For an alias, the key it resolved to.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        key_ref: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        kmk_version: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        mode: ::std::option::Option<EncryptionMode>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        ok: ::std::option::Option<bool>,
+    },
+    Variant1 {
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        code: ::std::option::Option<KeyServiceErrorCode>,
+        ///The cloud's own reason, where it gave one.
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        message: ::std::option::Option<::std::string::String>,
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        ok: ::std::option::Option<bool>,
+    },
+}
 ///`ListAllTokensResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct ListAllTokensResponse {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub tokens: ::std::vec::Vec<MachineTokenSummary>,
 }
-///`ListAuditEventsResponse`
+///`ListDefaultPoliciesResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
-pub struct ListAuditEventsResponse {
+pub struct ListDefaultPoliciesResponse {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
-    pub events: ::std::vec::Vec<AuditEvent>,
+    pub artefacts_without_defaults: ::std::vec::Vec<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub defaults: ::std::vec::Vec<ListDefaultPoliciesResponseDefaultsItem>,
+}
+///`ListDefaultPoliciesResponseDefaultsItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ListDefaultPoliciesResponseDefaultsItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub artefact_type: ::std::option::Option<
+        ListDefaultPoliciesResponseDefaultsItemArtefactType,
+    >,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy: ::std::option::Option<ListDefaultPoliciesResponseDefaultsItemPolicy>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub rego: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<ListDefaultPoliciesResponseDefaultsItemStatus>,
+}
+///`ListDefaultPoliciesResponseDefaultsItemArtefactType`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ListDefaultPoliciesResponseDefaultsItemArtefactType {
+    #[serde(rename = "module")]
+    Module,
+    #[serde(rename = "state")]
+    State,
+    #[serde(rename = "provider")]
+    Provider,
+    #[serde(rename = "plan")]
+    Plan,
+}
+impl ::std::fmt::Display for ListDefaultPoliciesResponseDefaultsItemArtefactType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Module => f.write_str("module"),
+            Self::State => f.write_str("state"),
+            Self::Provider => f.write_str("provider"),
+            Self::Plan => f.write_str("plan"),
+        }
+    }
+}
+impl ::std::str::FromStr for ListDefaultPoliciesResponseDefaultsItemArtefactType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "module" => Ok(Self::Module),
+            "state" => Ok(Self::State),
+            "provider" => Ok(Self::Provider),
+            "plan" => Ok(Self::Plan),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str>
+for ListDefaultPoliciesResponseDefaultsItemArtefactType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for ListDefaultPoliciesResponseDefaultsItemArtefactType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`ListDefaultPoliciesResponseDefaultsItemPolicy`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ListDefaultPoliciesResponseDefaultsItemPolicy {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub edited: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub enforcing: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+}
+///`ListDefaultPoliciesResponseDefaultsItemStatus`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ListDefaultPoliciesResponseDefaultsItemStatus {
+    #[serde(rename = "missing")]
+    Missing,
+    #[serde(rename = "disabled")]
+    Disabled,
+    #[serde(rename = "enabled")]
+    Enabled,
+}
+impl ::std::fmt::Display for ListDefaultPoliciesResponseDefaultsItemStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Missing => f.write_str("missing"),
+            Self::Disabled => f.write_str("disabled"),
+            Self::Enabled => f.write_str("enabled"),
+        }
+    }
+}
+impl ::std::str::FromStr for ListDefaultPoliciesResponseDefaultsItemStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "missing" => Ok(Self::Missing),
+            "disabled" => Ok(Self::Disabled),
+            "enabled" => Ok(Self::Enabled),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ListDefaultPoliciesResponseDefaultsItemStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for ListDefaultPoliciesResponseDefaultsItemStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`ListInstancePoliciesResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -4096,6 +7221,28 @@ pub struct ListInvoicesResponse {
 pub struct ListNamespaceModuleVersionsResponse {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub versions: ::std::vec::Vec<ModuleVersionSummary>,
+}
+///`ListNotificationDeliveriesResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ListNotificationDeliveriesResponse {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub deliveries: ::std::vec::Vec<NotificationDelivery>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_cursor: ::std::option::Option<::std::string::String>,
+}
+///`ListNotificationDestinationsResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ListNotificationDestinationsResponse {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub destinations: ::std::vec::Vec<NotificationDestination>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub federation: ::std::option::Option<NotificationFederation>,
+    ///Whether the plan includes audit streaming, a destination whose `format` is `ocsf`, `eventgrid` or `eventbridge` (Business and above).
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub streaming_allowed: ::std::option::Option<bool>,
+    ///Whether the plan includes webhooks. Existing ones are listed either way.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub webhooks_allowed: ::std::option::Option<bool>,
 }
 ///`ListOrgMembersResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -4268,6 +7415,14 @@ pub struct ListQuarantinedStateResponse {
 pub struct ListSeenAsnsResponse {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub asns: ::std::vec::Vec<SeenAsn>,
+}
+///`ListStateConsumersResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ListStateConsumersResponse {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub resolved_backends: ::std::vec::Vec<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub workspaces: ::std::vec::Vec<::std::string::String>,
 }
 ///`ListStateFindingsResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -4488,6 +7643,32 @@ impl<'de> ::serde::Deserialize<'de> for MachineTokenWithSecretIsGlobal {
     {
         Self::try_from(<i64>::deserialize(deserializer)?)
             .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
+    }
+}
+///`McpResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct McpResponse(
+    pub ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+);
+impl ::std::ops::Deref for McpResponse {
+    type Target = ::serde_json::Map<::std::string::String, ::serde_json::Value>;
+    fn deref(&self) -> &::serde_json::Map<::std::string::String, ::serde_json::Value> {
+        &self.0
+    }
+}
+impl ::std::convert::From<McpResponse>
+for ::serde_json::Map<::std::string::String, ::serde_json::Value> {
+    fn from(value: McpResponse) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<::serde_json::Map<::std::string::String, ::serde_json::Value>>
+for McpResponse {
+    fn from(
+        value: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    ) -> Self {
+        Self(value)
     }
 }
 ///One module-to-module dependency edge parsed from the source.
@@ -5013,7 +8194,24 @@ pub struct ModuleVersionsResponseModulesItemVersionsItem {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<::std::string::String>,
 }
-///How often the org wants provider-update notifications.
+///`NotificationCatalogue`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationCatalogue {
+    ///Admins only. The organisation's webhooks.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub destinations: ::std::vec::Vec<NotificationDestination>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub role: ::std::option::Option<NotificationCatalogueRole>,
+    ///Admins only. Whether the plan includes audit streaming, a destination that sends OCSF or to an event bus (Business and above). `null` for everyone else.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub streaming_allowed: ::std::option::Option<bool>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub types: ::std::vec::Vec<NotificationCatalogueTypesItem>,
+    ///Admins only. `null` for everyone else.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub webhooks_allowed: ::std::option::Option<bool>,
+}
+///`NotificationCatalogueRole`
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -5026,41 +8224,45 @@ pub struct ModuleVersionsResponseModulesItemVersionsItem {
     PartialEq,
     PartialOrd
 )]
-pub enum NotificationCadence {
-    #[serde(rename = "none")]
-    None,
-    #[serde(rename = "daily")]
-    Daily,
-    #[serde(rename = "weekly")]
-    Weekly,
-    #[serde(rename = "monthly")]
-    Monthly,
+pub enum NotificationCatalogueRole {
+    #[serde(rename = "owner")]
+    Owner,
+    #[serde(rename = "privileged_admin")]
+    PrivilegedAdmin,
+    #[serde(rename = "admin")]
+    Admin,
+    #[serde(rename = "member")]
+    Member,
+    #[serde(rename = "reader")]
+    Reader,
 }
-impl ::std::fmt::Display for NotificationCadence {
+impl ::std::fmt::Display for NotificationCatalogueRole {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
-            Self::None => f.write_str("none"),
-            Self::Daily => f.write_str("daily"),
-            Self::Weekly => f.write_str("weekly"),
-            Self::Monthly => f.write_str("monthly"),
+            Self::Owner => f.write_str("owner"),
+            Self::PrivilegedAdmin => f.write_str("privileged_admin"),
+            Self::Admin => f.write_str("admin"),
+            Self::Member => f.write_str("member"),
+            Self::Reader => f.write_str("reader"),
         }
     }
 }
-impl ::std::str::FromStr for NotificationCadence {
+impl ::std::str::FromStr for NotificationCatalogueRole {
     type Err = self::error::ConversionError;
     fn from_str(
         value: &str,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
-            "none" => Ok(Self::None),
-            "daily" => Ok(Self::Daily),
-            "weekly" => Ok(Self::Weekly),
-            "monthly" => Ok(Self::Monthly),
+            "owner" => Ok(Self::Owner),
+            "privileged_admin" => Ok(Self::PrivilegedAdmin),
+            "admin" => Ok(Self::Admin),
+            "member" => Ok(Self::Member),
+            "reader" => Ok(Self::Reader),
             _ => Err("invalid value".into()),
         }
     }
 }
-impl ::std::convert::TryFrom<&str> for NotificationCadence {
+impl ::std::convert::TryFrom<&str> for NotificationCatalogueRole {
     type Error = self::error::ConversionError;
     fn try_from(
         value: &str,
@@ -5068,7 +8270,924 @@ impl ::std::convert::TryFrom<&str> for NotificationCadence {
         value.parse()
     }
 }
-impl ::std::convert::TryFrom<::std::string::String> for NotificationCadence {
+impl ::std::convert::TryFrom<::std::string::String> for NotificationCatalogueRole {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`NotificationCatalogueTypesItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationCatalogueTypesItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub category: ::std::option::Option<NotificationCatalogueTypesItemCategory>,
+    /**Admins only. The ids of the webhooks subscribed to this type by name. A webhook
+with `all_events` receives it too and is not repeated here.
+*/
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub destinations: ::std::vec::Vec<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub mine: ::std::option::Option<NotificationEmailSetting>,
+    ///Admins only. Who in the organisation is emailed about this type now.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub recipients: ::std::vec::Vec<NotificationCatalogueTypesItemRecipientsItem>,
+    ///The type's usual severity. An event may be more severe, as a scan is as severe as its worst finding.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub severity: ::std::option::Option<NotificationCatalogueTypesItemSeverity>,
+    #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_: ::std::option::Option<::std::string::String>,
+}
+///`NotificationCatalogueTypesItemCategory`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationCatalogueTypesItemCategory {
+    #[serde(rename = "audit")]
+    Audit,
+    #[serde(rename = "decision")]
+    Decision,
+    #[serde(rename = "run")]
+    Run,
+    #[serde(rename = "access")]
+    Access,
+    #[serde(rename = "identity")]
+    Identity,
+    #[serde(rename = "activity")]
+    Activity,
+}
+impl ::std::fmt::Display for NotificationCatalogueTypesItemCategory {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Audit => f.write_str("audit"),
+            Self::Decision => f.write_str("decision"),
+            Self::Run => f.write_str("run"),
+            Self::Access => f.write_str("access"),
+            Self::Identity => f.write_str("identity"),
+            Self::Activity => f.write_str("activity"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationCatalogueTypesItemCategory {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "audit" => Ok(Self::Audit),
+            "decision" => Ok(Self::Decision),
+            "run" => Ok(Self::Run),
+            "access" => Ok(Self::Access),
+            "identity" => Ok(Self::Identity),
+            "activity" => Ok(Self::Activity),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationCatalogueTypesItemCategory {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for NotificationCatalogueTypesItemCategory {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`NotificationCatalogueTypesItemRecipientsItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationCatalogueTypesItemRecipientsItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub account_id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub email: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub role: ::std::option::Option<::std::string::String>,
+}
+///The type's usual severity. An event may be more severe, as a scan is as severe as its worst finding.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationCatalogueTypesItemSeverity {
+    #[serde(rename = "info")]
+    Info,
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "critical")]
+    Critical,
+}
+impl ::std::fmt::Display for NotificationCatalogueTypesItemSeverity {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Info => f.write_str("info"),
+            Self::Low => f.write_str("low"),
+            Self::Medium => f.write_str("medium"),
+            Self::High => f.write_str("high"),
+            Self::Critical => f.write_str("critical"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationCatalogueTypesItemSeverity {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "info" => Ok(Self::Info),
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            "critical" => Ok(Self::Critical),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationCatalogueTypesItemSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for NotificationCatalogueTypesItemSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`NotificationDelivery`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationDelivery {
+    ///The person emailed. `null` for a webhook.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub account_id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub attempts: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub channel: ::std::option::Option<NotificationDeliveryChannel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_at: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub delivered_at: ::std::option::Option<i64>,
+    ///The webhook. `null` for an email.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub destination_id: ::std::option::Option<::std::string::String>,
+    ///The event that was sent. For a test, the delivery's own id.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub event_id: ::std::option::Option<::std::string::String>,
+    ///`test` for a test delivery.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub event_type: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_error: ::std::option::Option<::std::string::String>,
+    ///The address, or the webhook's host. "Deleted user" once the person's account is gone.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub recipient: ::std::option::Option<::std::string::String>,
+    ///The webhook's last HTTP status. For EventBridge, the status of the last AWS call the delivery made, which can be `200` on a delivery that failed, because a `200` there can carry a refused entry.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub response_status: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<NotificationDeliveryStatus>,
+    ///The event's own sentence. `null` for a test, or once the event has passed its retention.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub test: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<i64>,
+}
+///`NotificationDeliveryChannel`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationDeliveryChannel {
+    #[serde(rename = "email")]
+    Email,
+    #[serde(rename = "webhook")]
+    Webhook,
+}
+impl ::std::fmt::Display for NotificationDeliveryChannel {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Email => f.write_str("email"),
+            Self::Webhook => f.write_str("webhook"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationDeliveryChannel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "email" => Ok(Self::Email),
+            "webhook" => Ok(Self::Webhook),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationDeliveryChannel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NotificationDeliveryChannel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`NotificationDeliveryStatus`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationDeliveryStatus {
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "delivered")]
+    Delivered,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "dropped")]
+    Dropped,
+}
+impl ::std::fmt::Display for NotificationDeliveryStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pending => f.write_str("pending"),
+            Self::Delivered => f.write_str("delivered"),
+            Self::Failed => f.write_str("failed"),
+            Self::Dropped => f.write_str("dropped"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationDeliveryStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pending" => Ok(Self::Pending),
+            "delivered" => Ok(Self::Delivered),
+            "failed" => Ok(Self::Failed),
+            "dropped" => Ok(Self::Dropped),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationDeliveryStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NotificationDeliveryStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`NotificationDestination`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationDestination {
+    ///It receives every event the organisation can see, whatever `event_types` says.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub all_events: ::std::option::Option<bool>,
+    ///Failed attempts since the last success.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub consecutive_failures: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_at: ::std::option::Option<i64>,
+    ///The account that added it.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    ///Why Terramantle switched it off. `null` when it is on, or a person switched it off.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub disabled_reason: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub event_types: ::std::vec::Vec<::std::string::String>,
+    /**What the body is. `ocsf` is the whole event as an OCSF 1.10.0 record, for a SIEM.
+`slack` and `teams` are a message in a channel. `eventgrid` and `eventbridge` are
+the whole event on the organisation's own event bus in Azure or AWS.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub format: ::std::option::Option<NotificationDestinationFormat>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<NotificationDestinationKind>,
+    ///A status, a kind of network failure, or for an event bus what to check or an AWS error code. Never a response body, and never a key.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_error: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_failure_at: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_success_at: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub org_id: ::std::option::Option<::std::string::String>,
+    /**Where an event bus destination sends, beyond `url`. `null` for every other format.
+Nothing in it is a secret.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub target: ::std::option::Option<NotificationDestinationTarget>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<i64>,
+    /**Shown to admins, who set it. Never recorded in an event or a log. For `eventgrid`,
+the topic endpoint as Terramantle stores it: no query, and a namespace topic's
+always ending `:publish`. For `eventbridge`, which is given no URL, the regional
+endpoint the bus's ARN implies (`https://events.<region>.amazonaws.com/`).
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub url: ::std::option::Option<::std::string::String>,
+}
+/**What the body is. `ocsf` is the whole event as an OCSF 1.10.0 record, for a SIEM.
+`slack` and `teams` are a message in a channel. `eventgrid` and `eventbridge` are
+the whole event on the organisation's own event bus in Azure or AWS.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationDestinationFormat {
+    #[serde(rename = "json")]
+    Json,
+    #[serde(rename = "ocsf")]
+    Ocsf,
+    #[serde(rename = "slack")]
+    Slack,
+    #[serde(rename = "teams")]
+    Teams,
+    #[serde(rename = "eventgrid")]
+    Eventgrid,
+    #[serde(rename = "eventbridge")]
+    Eventbridge,
+}
+impl ::std::fmt::Display for NotificationDestinationFormat {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Json => f.write_str("json"),
+            Self::Ocsf => f.write_str("ocsf"),
+            Self::Slack => f.write_str("slack"),
+            Self::Teams => f.write_str("teams"),
+            Self::Eventgrid => f.write_str("eventgrid"),
+            Self::Eventbridge => f.write_str("eventbridge"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationDestinationFormat {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "json" => Ok(Self::Json),
+            "ocsf" => Ok(Self::Ocsf),
+            "slack" => Ok(Self::Slack),
+            "teams" => Ok(Self::Teams),
+            "eventgrid" => Ok(Self::Eventgrid),
+            "eventbridge" => Ok(Self::Eventbridge),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationDestinationFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NotificationDestinationFormat {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`NotificationDestinationKind`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationDestinationKind {
+    #[serde(rename = "webhook")]
+    Webhook,
+}
+impl ::std::fmt::Display for NotificationDestinationKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Webhook => f.write_str("webhook"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationDestinationKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "webhook" => Ok(Self::Webhook),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationDestinationKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NotificationDestinationKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+/**Where an event bus destination sends, beyond `url`. `null` for every other format.
+Nothing in it is a secret.
+*/
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum NotificationDestinationTarget {
+    NotificationEventGridTarget(NotificationEventGridTarget),
+    NotificationEventBridgeTarget(NotificationEventBridgeTarget),
+    Null,
+}
+impl ::std::convert::From<NotificationEventGridTarget>
+for NotificationDestinationTarget {
+    fn from(value: NotificationEventGridTarget) -> Self {
+        Self::NotificationEventGridTarget(value)
+    }
+}
+impl ::std::convert::From<NotificationEventBridgeTarget>
+for NotificationDestinationTarget {
+    fn from(value: NotificationEventBridgeTarget) -> Self {
+        Self::NotificationEventBridgeTarget(value)
+    }
+}
+///`NotificationDestinationWithSecret`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationDestinationWithSecret {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub destination: ::std::option::Option<NotificationDestination>,
+    /**The signing secret, `whsec_...`. Shown in this response and never again. `null` for
+a Slack, Teams, Event Grid or EventBridge destination, which Terramantle does not
+sign.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub secret: ::std::option::Option<::std::string::String>,
+}
+///One person's email setting for one event type.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationEmailSetting {
+    ///Whether their role may be emailed about this type at all.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub allowed: ::std::option::Option<bool>,
+    ///`true` when they set this themselves; `false` when it is the default for their role.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub chosen: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    ///Always sent to them. Cannot be changed.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub mandatory: ::std::option::Option<bool>,
+    ///The least severe event they are emailed about. `null` is any.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_severity: ::std::option::Option<NotificationEmailSettingMinSeverity>,
+}
+///The least severe event they are emailed about. `null` is any.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationEmailSettingMinSeverity {
+    #[serde(rename = "info")]
+    Info,
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "critical")]
+    Critical,
+}
+impl ::std::fmt::Display for NotificationEmailSettingMinSeverity {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Info => f.write_str("info"),
+            Self::Low => f.write_str("low"),
+            Self::Medium => f.write_str("medium"),
+            Self::High => f.write_str("high"),
+            Self::Critical => f.write_str("critical"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationEmailSettingMinSeverity {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "info" => Ok(Self::Info),
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            "critical" => Ok(Self::Critical),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationEmailSettingMinSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for NotificationEmailSettingMinSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`NotificationEventBridgeTarget`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationEventBridgeTarget {
+    ///The bus, in the same AWS account as the role.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub event_bus_arn: ::std::option::Option<::std::string::String>,
+    ///The bus's region, read from its ARN.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub region: ::std::option::Option<::std::string::String>,
+    ///The role Terramantle assumes. It is not a secret, provided its trust policy requires this organisation's `sub`, since then only this organisation's token can assume it.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub role_arn: ::std::option::Option<::std::string::String>,
+}
+///`NotificationEventGridTarget`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationEventGridTarget {
+    /**How it authenticates. `key`: with the topic's access key. `federated`: with no
+stored secret, as the identity `tenant_id` and `client_id` name. A destination has
+exactly one, and holds nothing of the other.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub auth: ::std::option::Option<NotificationEventGridTargetAuth>,
+    ///Only when `auth` is `federated`. The identity's client id. Not a secret, provided its federated credential's subject is this organisation's, since then only this organisation's token can sign in as it.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client_id: ::std::option::Option<::std::string::String>,
+    /**Whether a key is stored. **The key itself is write-only**: this is all that any
+response says about it. Always `false` when `auth` is `federated`.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub has_access_key: ::std::option::Option<bool>,
+    ///Only when `auth` is `federated`. The Microsoft Entra tenant. Not a secret.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenant_id: ::std::option::Option<::std::string::String>,
+    ///Read from the URL. It decides the request, so it is never asked for.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub topic_kind: ::std::option::Option<NotificationEventGridTargetTopicKind>,
+}
+/**How it authenticates. `key`: with the topic's access key. `federated`: with no
+stored secret, as the identity `tenant_id` and `client_id` name. A destination has
+exactly one, and holds nothing of the other.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationEventGridTargetAuth {
+    #[serde(rename = "key")]
+    Key,
+    #[serde(rename = "federated")]
+    Federated,
+}
+impl ::std::fmt::Display for NotificationEventGridTargetAuth {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Key => f.write_str("key"),
+            Self::Federated => f.write_str("federated"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationEventGridTargetAuth {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "key" => Ok(Self::Key),
+            "federated" => Ok(Self::Federated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationEventGridTargetAuth {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NotificationEventGridTargetAuth {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///Read from the URL. It decides the request, so it is never asked for.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationEventGridTargetTopicKind {
+    #[serde(rename = "custom")]
+    Custom,
+    #[serde(rename = "namespace")]
+    Namespace,
+}
+impl ::std::fmt::Display for NotificationEventGridTargetTopicKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Custom => f.write_str("custom"),
+            Self::Namespace => f.write_str("namespace"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationEventGridTargetTopicKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "custom" => Ok(Self::Custom),
+            "namespace" => Ok(Self::Namespace),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationEventGridTargetTopicKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for NotificationEventGridTargetTopicKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+/**What to give AWS, or Microsoft Entra, so that it trusts Terramantle for this
+organisation. Not a secret: the issuer is public, and the subject is only the
+organisation's id. One issuer and one subject serve both; each has its own audience.
+*/
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct NotificationFederation {
+    ///For AWS. The audience (client id) to give the IAM OIDC provider. Named `audience` and not `aws_audience` because it was here first.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub audience: ::std::option::Option<NotificationFederationAudience>,
+    ///For Azure. The audience of the federated credential on the identity an Event Grid destination signs in as.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub azure_audience: ::std::option::Option<NotificationFederationAzureAudience>,
+    ///The URL to create the AWS IAM OIDC provider for, and the issuer of a Microsoft Entra federated credential. The same for every organisation. Give it exactly, with no trailing slash.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub issuer: ::std::option::Option<::std::string::String>,
+    /**`org:<organisation id>`: the `sub` an AWS role's trust policy **must** require,
+and the subject of an Entra federated credential, which Entra matches exactly and
+case-sensitively. A policy that checks only the audience trusts every organisation
+on Terramantle. It
+is the organisation's, not a destination's, so it does not change as destinations
+come and go.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub subject: ::std::option::Option<::std::string::String>,
+}
+///For AWS. The audience (client id) to give the IAM OIDC provider. Named `audience` and not `aws_audience` because it was here first.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationFederationAudience {
+    #[serde(rename = "sts.amazonaws.com")]
+    StsAmazonawsCom,
+}
+impl ::std::fmt::Display for NotificationFederationAudience {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::StsAmazonawsCom => f.write_str("sts.amazonaws.com"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationFederationAudience {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "sts.amazonaws.com" => Ok(Self::StsAmazonawsCom),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationFederationAudience {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NotificationFederationAudience {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///For Azure. The audience of the federated credential on the identity an Event Grid destination signs in as.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum NotificationFederationAzureAudience {
+    #[serde(rename = "api://AzureADTokenExchange")]
+    ApiAzureAdTokenExchange,
+}
+impl ::std::fmt::Display for NotificationFederationAzureAudience {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ApiAzureAdTokenExchange => f.write_str("api://AzureADTokenExchange"),
+        }
+    }
+}
+impl ::std::str::FromStr for NotificationFederationAzureAudience {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "api://AzureADTokenExchange" => Ok(Self::ApiAzureAdTokenExchange),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for NotificationFederationAzureAudience {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for NotificationFederationAzureAudience {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -5174,6 +9293,71 @@ pub struct OpenStateLineageResetResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub open_until: ::std::option::Option<i64>,
 }
+///`OrgApplyPerformance`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgApplyPerformance {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub generated_at: ::std::option::Option<i64>,
+    ///How many workspaces had a measured apply. `workspaces` may be fewer.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub measured_workspaces: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub window_days: ::std::option::Option<i64>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub workspaces: ::std::vec::Vec<OrgApplyPerformanceWorkspacesItem>,
+}
+///`OrgApplyPerformanceWorkspacesItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgApplyPerformanceWorkspacesItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub applies: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub empty_applies: ::std::option::Option<
+        OrgApplyPerformanceWorkspacesItemEmptyApplies,
+    >,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_applied_at: ::std::option::Option<i64>,
+    ///From the last state write to the unlock.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub median_lock_tail_ms: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub median_ms: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub p90_ms: ::std::option::Option<i64>,
+    ///Resources destroyed and recreated, over the applies tied to a plan.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub replacements: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub resource_count: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub slowest_ms: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub total_ms: ::std::option::Option<i64>,
+    ///The newer half against the older half. Null under ten applies.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub trend: ::std::option::Option<OrgApplyPerformanceWorkspacesItemTrend>,
+    ///Applies tied to no plan pushed to Terramantle.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub without_recorded_plan: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspace: ::std::option::Option<::std::string::String>,
+}
+///Of the applies tied to a plan, those that changed no resource. Output-only changes do not show here.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgApplyPerformanceWorkspacesItemEmptyApplies {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub count: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub total_ms: ::std::option::Option<i64>,
+}
+///`OrgApplyPerformanceWorkspacesItemTrend`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgApplyPerformanceWorkspacesItemTrend {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub earlier_median_ms: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub recent_median_ms: ::std::option::Option<i64>,
+}
 ///`OrgDependencyGraph`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct OrgDependencyGraph {
@@ -5183,6 +9367,534 @@ pub struct OrgDependencyGraph {
     pub nodes: ::std::vec::Vec<OrgGraphNode>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub stats: ::std::option::Option<OrgGraphStats>,
+}
+///`OrgEncryption`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgEncryption {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub activated_at: ::std::option::Option<Timestamp>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub aws_role_arn: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub azure_client_id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub azure_tenant_id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub entitlements: ::std::option::Option<OrgEncryptionEntitlements>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub federation: ::std::option::Option<OrgEncryptionFederation>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub key_ref: ::std::option::Option<::std::string::String>,
+    ///The AWS region in the key's ARN. Null for other modes.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub key_region: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_error: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_verified_at: ::std::option::Option<Timestamp>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub mode: ::std::option::Option<EncryptionMode>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub residency: ::std::option::Option<OrgEncryptionResidency>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub rewrap: ::std::option::Option<EncryptionRewrap>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub setup_formats: ::std::vec::Vec<EncryptionSetupFormat>,
+    /**`active`: in force. `failed`: the last test of the saved key was refused. `revoked`:
+the org has stopped all use of its key. `pending` is not produced by these routes.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<OrgEncryptionStatus>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<Timestamp>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub writes_encrypted: ::std::option::Option<bool>,
+}
+///`OrgEncryptionEntitlements`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgEncryptionEntitlements {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub byok: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub clientside: ::std::option::Option<bool>,
+}
+///`OrgEncryptionFederation`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgEncryptionFederation {
+    ///The audience of a token for AWS. Per org.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub aws_audience: ::std::option::Option<::std::string::String>,
+    ///The audience of a token for Azure. Fixed by Azure.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub azure_audience: ::std::option::Option<::std::string::String>,
+    ///Who signs the token. The same for every org, and permanent.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub issuer: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub jwks_uri: ::std::option::Option<::std::string::String>,
+    ///Names this org. The cloud's trust must pin it.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub subject: ::std::option::Option<::std::string::String>,
+}
+///`OrgEncryptionInput`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgEncryptionInput {
+    ///`byok_aws_kms` only. The IAM role the key service assumes.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub aws_role_arn: ::std::option::Option<::std::string::String>,
+    ///`byok_azure_kv` only. The client ID of the identity the key service signs in as.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub azure_client_id: ::std::option::Option<::std::string::String>,
+    ///`byok_azure_kv` only. The directory (tenant) ID.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub azure_tenant_id: ::std::option::Option<::std::string::String>,
+    /**`byok_aws_kms`: the full ARN of a KMS key or alias. `byok_azure_kv`: the URL of a Key
+Vault or Managed HSM key, with or without a version. Not accepted for other modes.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub key_ref: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub mode: ::std::option::Option<EncryptionMode>,
+}
+///`OrgEncryptionResidency`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgEncryptionResidency {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub jurisdiction: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub key_region: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub mismatch: ::std::option::Option<bool>,
+}
+///`OrgEncryptionSettings`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgEncryptionSettings {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub activated_at: ::std::option::Option<Timestamp>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub aws_role_arn: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub azure_client_id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub azure_tenant_id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub key_ref: ::std::option::Option<::std::string::String>,
+    ///The AWS region in the key's ARN. Null for other modes.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub key_region: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_error: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_verified_at: ::std::option::Option<Timestamp>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub mode: ::std::option::Option<EncryptionMode>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub rewrap: ::std::option::Option<EncryptionRewrap>,
+    /**`active`: in force. `failed`: the last test of the saved key was refused. `revoked`:
+the org has stopped all use of its key. `pending` is not produced by these routes.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<OrgEncryptionSettingsStatus>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<Timestamp>,
+}
+/**`active`: in force. `failed`: the last test of the saved key was refused. `revoked`:
+the org has stopped all use of its key. `pending` is not produced by these routes.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum OrgEncryptionSettingsStatus {
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "active")]
+    Active,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "revoked")]
+    Revoked,
+}
+impl ::std::fmt::Display for OrgEncryptionSettingsStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pending => f.write_str("pending"),
+            Self::Active => f.write_str("active"),
+            Self::Failed => f.write_str("failed"),
+            Self::Revoked => f.write_str("revoked"),
+        }
+    }
+}
+impl ::std::str::FromStr for OrgEncryptionSettingsStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pending" => Ok(Self::Pending),
+            "active" => Ok(Self::Active),
+            "failed" => Ok(Self::Failed),
+            "revoked" => Ok(Self::Revoked),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for OrgEncryptionSettingsStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for OrgEncryptionSettingsStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+/**`active`: in force. `failed`: the last test of the saved key was refused. `revoked`:
+the org has stopped all use of its key. `pending` is not produced by these routes.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum OrgEncryptionStatus {
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "active")]
+    Active,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "revoked")]
+    Revoked,
+}
+impl ::std::fmt::Display for OrgEncryptionStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Pending => f.write_str("pending"),
+            Self::Active => f.write_str("active"),
+            Self::Failed => f.write_str("failed"),
+            Self::Revoked => f.write_str("revoked"),
+        }
+    }
+}
+impl ::std::str::FromStr for OrgEncryptionStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "pending" => Ok(Self::Pending),
+            "active" => Ok(Self::Active),
+            "failed" => Ok(Self::Failed),
+            "revoked" => Ok(Self::Revoked),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for OrgEncryptionStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for OrgEncryptionStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`OrgEventFacets`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgEventFacets {
+    ///Per kind, with every filter applied except `category`. A kind with none is absent.
+    #[serde(default, skip_serializing_if = ":: std :: collections :: HashMap::is_empty")]
+    pub by_category: ::std::collections::HashMap<::std::string::String, i64>,
+    ///Decisions only, per interaction, with every filter applied except `interaction`.
+    #[serde(default, skip_serializing_if = ":: std :: collections :: HashMap::is_empty")]
+    pub by_interaction: ::std::collections::HashMap<::std::string::String, i64>,
+    ///Per outcome (`ok`, `denied`, `refused`, `error`), with every filter applied except `outcome`.
+    #[serde(default, skip_serializing_if = ":: std :: collections :: HashMap::is_empty")]
+    pub by_outcome: ::std::collections::HashMap<::std::string::String, i64>,
+    ///Decisions only, per verdict, with every filter applied except `verdict`.
+    #[serde(default, skip_serializing_if = ":: std :: collections :: HashMap::is_empty")]
+    pub by_verdict: ::std::collections::HashMap<::std::string::String, i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub retention_days: ::std::option::Option<OrgEventFacetsRetentionDays>,
+    ///Events matching every filter.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub total: ::std::option::Option<i64>,
+}
+///How many days the organisation's current tier keeps each kind. `null` is no limit.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgEventFacetsRetentionDays {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub access: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub activity: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub audit: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub decision: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub identity: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub run: ::std::option::Option<i64>,
+}
+///`OrgEventPage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgEventPage {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub events: ::std::vec::Vec<Event>,
+    ///Pass as `cursor` for the next page. `null` when this was the last.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_cursor: ::std::option::Option<::std::string::String>,
+}
+///`OrgExposure`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgExposure {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub coverage: ::std::option::Option<OrgExposureCoverage>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub filters: ::std::option::Option<OrgExposureFilters>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub generated_at: ::std::option::Option<i64>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub modules: ::std::vec::Vec<OrgExposureModulesItem>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub providers: ::std::vec::Vec<OrgExposureProvidersItem>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub states: ::std::vec::Vec<OrgExposureStatesItem>,
+    ///Every affected workspace once, worst first.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub workspaces: ::std::vec::Vec<OrgExposureWorkspacesItem>,
+}
+///`OrgExposureCoverage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgExposureCoverage {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub external_modules: ::std::vec::Vec<OrgExposureCoverageExternalModulesItem>,
+    ///More than 60 providers are in use, so some were not looked up. They are in `unscanned_providers`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub truncated: ::std::option::Option<bool>,
+    ///As `namespace/type@version`. The version is `unknown` when a plan was pushed without its binary and there is no lock file.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub unscanned_providers: ::std::vec::Vec<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub unscanned_states: ::std::vec::Vec<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspaces: ::std::option::Option<i64>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub workspaces_without_evidence: ::std::vec::Vec<::std::string::String>,
+}
+///`OrgExposureCoverageExternalModulesItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgExposureCoverageExternalModulesItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub workspaces: ::std::vec::Vec<::std::string::String>,
+}
+///`OrgExposureFilters`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgExposureFilters {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub cve: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_severity: ::std::option::Option<OrgExposureFiltersMinSeverity>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspace: ::std::option::Option<::std::string::String>,
+}
+///`OrgExposureFiltersMinSeverity`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum OrgExposureFiltersMinSeverity {
+    #[serde(rename = "critical")]
+    Critical,
+    #[serde(rename = "high")]
+    High,
+}
+impl ::std::fmt::Display for OrgExposureFiltersMinSeverity {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Critical => f.write_str("critical"),
+            Self::High => f.write_str("high"),
+        }
+    }
+}
+impl ::std::str::FromStr for OrgExposureFiltersMinSeverity {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "critical" => Ok(Self::Critical),
+            "high" => Ok(Self::High),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for OrgExposureFiltersMinSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for OrgExposureFiltersMinSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`OrgExposureModulesItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgExposureModulesItem {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub called_by_modules: ::std::vec::Vec<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub critical: ::std::option::Option<i64>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub findings: ::std::vec::Vec<
+        ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    >,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub high: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub is_latest: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub latest_version: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub module: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<::std::string::String>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub workspaces: ::std::vec::Vec<ExposureWorkspaceRef>,
+}
+///`OrgExposureProvidersItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgExposureProvidersItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub critical: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub fix: ::std::option::Option<OrgExposureProvidersItemFix>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub high: ::std::option::Option<i64>,
+    ///Distinct vulnerabilities on CISA's known-exploited list.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub known_exploited: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub malware: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_epss: ::std::option::Option<f64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub provider: ::std::option::Option<::std::string::String>,
+    ///Modules whose newest version declares this provider. They constrain it; they do not pin it.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub required_by_modules: ::std::vec::Vec<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub upstream: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<::std::string::String>,
+    ///The worst ten. `critical` and `high` count them all.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub vulnerabilities: ::std::vec::Vec<
+        ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    >,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub workspaces: ::std::vec::Vec<ExposureWorkspaceRef>,
+}
+///`OrgExposureProvidersItemFix`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgExposureProvidersItemFix {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub allowed_by_constraint: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub newest_upstream: ::std::option::Option<::std::string::String>,
+    ///This version with the fix built in by Terramantle, already published to this org.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub patched_version: ::std::option::Option<::std::string::String>,
+}
+///`OrgExposureStatesItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgExposureStatesItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub critical: ::std::option::Option<i64>,
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub findings: ::std::vec::Vec<
+        ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    >,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub high: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub serial: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspace: ::std::option::Option<::std::string::String>,
+}
+///`OrgExposureWorkspacesItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgExposureWorkspacesItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub known_exploited: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub own: ::std::option::Option<OrgExposureWorkspacesItemOwn>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub repository: ::std::option::Option<::std::string::String>,
+    ///Inherited, as `namespace/name/provider@version`.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub via_modules: ::std::vec::Vec<::std::string::String>,
+    ///Inherited, as `namespace/type@version`.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub via_providers: ::std::vec::Vec<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspace: ::std::option::Option<::std::string::String>,
+}
+///Findings on its own latest state.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgExposureWorkspacesItemOwn {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub critical: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub high: ::std::option::Option<i64>,
 }
 /**A relationship and the facts that belong to it rather than to either endpoint: the
 version a workspace pinned, the constraint a module declared, and the release that
@@ -8007,68 +12719,17 @@ impl ::std::convert::TryFrom<::std::string::String> for PlanVersionSummaryRiskLe
         value.parse()
     }
 }
-///`PlatformAuditOperatorEvent`
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
-pub struct PlatformAuditOperatorEvent {
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub action: ::std::option::Option<::std::string::String>,
-    ///The client the token was issued to. A denial with a non-portal `azp` is `wrong_client`.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub actor_azp: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub actor_email: ::std::option::Option<::std::string::String>,
-    ///The token subject (an email for portal tokens). `(anonymous)` if no user was resolved.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub actor_sub: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub client_ip: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub country: ::std::option::Option<::std::string::String>,
-    ///Epoch milliseconds.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub created_at: ::std::option::Option<i64>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub id: ::std::option::Option<::std::string::String>,
-    ///The stored JSON, parsed (for a denial, `{"reason": "..."}`). `null` when none.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub metadata: ::std::option::Option<::serde_json::Value>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub method: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub operation_id: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub path: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub plan_hash: ::std::option::Option<::std::string::String>,
-    ///cf-ray; joins the Cloudflare edge logs.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub req_id: ::std::option::Option<::std::string::String>,
-    ///ok: done. denied: authz refused. refused: a precondition refused it. error: it failed.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub result: ::std::option::Option<PlatformAuditOperatorEventResult>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub status: ::std::option::Option<i64>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub target: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub target_kind: ::std::option::Option<::std::string::String>,
-    ///Joins Tempo.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub trace_id: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub user_agent: ::std::option::Option<::std::string::String>,
-}
 ///`PlatformAuditOperatorEventPage`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct PlatformAuditOperatorEventPage {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
-    pub items: ::std::vec::Vec<PlatformAuditOperatorEvent>,
+    pub items: ::std::vec::Vec<Event>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub last_24h: ::std::option::Option<PlatformAuditOperatorEventPageLast24h>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub next_cursor: ::std::option::Option<::std::string::String>,
 }
-///Rows per result in the last 24 hours, over the whole table, ignoring the filters.
+///Operator events per outcome in the last 24 hours, over all of them, ignoring the filters.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct PlatformAuditOperatorEventPageLast24h {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -8080,54 +12741,110 @@ pub struct PlatformAuditOperatorEventPageLast24h {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub refused: ::std::option::Option<i64>,
 }
-///ok: done. denied: authz refused. refused: a precondition refused it. error: it failed.
-#[derive(
-    ::serde::Deserialize,
-    ::serde::Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd
-)]
-pub enum PlatformAuditOperatorEventResult {
-    #[serde(rename = "ok")]
-    Ok,
-    #[serde(rename = "denied")]
-    Denied,
-    #[serde(rename = "refused")]
-    Refused,
-    #[serde(rename = "error")]
-    Error,
+///An event, whose organisation it is, and whether that organisation can still see it.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct PlatformAuditTenantEvent {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub actor: ::std::option::Option<PlatformAuditTenantEventActor>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub agent: ::std::option::Option<PlatformAuditTenantEventAgent>,
+    ///Older than the organisation's tier keeps this kind of event - still stored, but no longer on the organisation's own Audit page.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub beyond_org_retention: ::std::option::Option<bool>,
+    ///The kind the Audit page filters by, and what decides how long the event is kept.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub category: ::std::option::Option<PlatformAuditTenantEventCategory>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub decision: ::std::option::Option<PlatformAuditTenantEventDecision>,
+    ///Everything specific to the event type.
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub detail: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    ///Made by the producer. Sending the same id twice stores one event.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<PlatformAuditTenantEventId>,
+    ///When it happened, in epoch milliseconds.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub occurred_at: ::std::option::Option<u64>,
+    ///`null` for a platform event, which belongs to no organisation.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub org: ::std::option::Option<PlatformAuditTenantEventOrg>,
+    ///The organisation the event belongs to. Null for a platform event, which no customer sees. An operator event carries the organisation it was about, when there was one.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub org_id: ::std::option::Option<PlatformAuditTenantEventOrgId>,
+    ///`ok`: it happened. `denied`: the caller was not allowed to ask. `refused`: the caller was allowed to ask and the answer was no. `error`: Terramantle failed.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub outcome: ::std::option::Option<PlatformAuditTenantEventOutcome>,
+    ///When the event record stored the event, in epoch milliseconds. Set by the record, never by the producer.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub received_at: ::std::option::Option<i64>,
+    ///The id a refusal printed for the user.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub reference: ::std::option::Option<PlatformAuditTenantEventReference>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub schema_version: ::std::option::Option<i64>,
+    ///True for an event the demo seeder fabricated. A seeded event is never sent to a destination.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub seeded: ::std::option::Option<bool>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub severity: ::std::option::Option<PlatformAuditTenantEventSeverity>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<PlatformAuditTenantEventSource>,
+    ///One line of plain text saying what happened. Search runs over this, so a decision's reason goes here.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<PlatformAuditTenantEventSummary>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub target: ::std::option::Option<PlatformAuditTenantEventTarget>,
+    ///The event type, such as `member.role_changed`.
+    #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_: ::std::option::Option<PlatformAuditTenantEventType>,
 }
-impl ::std::fmt::Display for PlatformAuditOperatorEventResult {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        match *self {
-            Self::Ok => f.write_str("ok"),
-            Self::Denied => f.write_str("denied"),
-            Self::Refused => f.write_str("refused"),
-            Self::Error => f.write_str("error"),
-        }
+///`PlatformAuditTenantEventActor`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PlatformAuditTenantEventActor {
+    ///A token's client id.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client_id: ::std::option::Option<PlatformAuditTenantEventActorClientId>,
+    ///The account id, the token's row id, the trust rule's row id, or the component's name.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<PlatformAuditTenantEventActorId>,
+    ///What the event said at the time. It becomes "Deleted user" when the account is deleted.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<PlatformAuditTenantEventActorName>,
+    ///The sign-in subject. Stored for a pipeline or a token, and for a person only on sign-ins and operator events.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub subject: ::std::option::Option<PlatformAuditTenantEventActorSubject>,
+    #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_: ::std::option::Option<PlatformAuditTenantEventActorType>,
+}
+///A token's client id.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventActorClientId(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventActorClientId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
     }
 }
-impl ::std::str::FromStr for PlatformAuditOperatorEventResult {
+impl ::std::convert::From<PlatformAuditTenantEventActorClientId>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventActorClientId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventActorClientId {
     type Err = self::error::ConversionError;
     fn from_str(
         value: &str,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        match value {
-            "ok" => Ok(Self::Ok),
-            "denied" => Ok(Self::Denied),
-            "refused" => Ok(Self::Refused),
-            "error" => Ok(Self::Error),
-            _ => Err("invalid value".into()),
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
         }
+        Ok(Self(value.to_string()))
     }
 }
-impl ::std::convert::TryFrom<&str> for PlatformAuditOperatorEventResult {
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventActorClientId {
     type Error = self::error::ConversionError;
     fn try_from(
         value: &str,
@@ -8136,7 +12853,7 @@ impl ::std::convert::TryFrom<&str> for PlatformAuditOperatorEventResult {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String>
-for PlatformAuditOperatorEventResult {
+for PlatformAuditTenantEventActorClientId {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
@@ -8144,50 +12861,184 @@ for PlatformAuditOperatorEventResult {
         value.parse()
     }
 }
-///`PlatformAuditTenantEvent`
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
-pub struct PlatformAuditTenantEvent {
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub action: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub actor_email: ::std::option::Option<::std::string::String>,
-    ///`null` for bot and system actions, which have no users row.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub actor_user_id: ::std::option::Option<::std::string::String>,
-    ///Older than the org's tier retention - still stored, but no longer on the org's own audit page.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub beyond_tenant_retention: ::std::option::Option<bool>,
-    ///Epoch milliseconds.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub created_at: ::std::option::Option<i64>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub id: ::std::option::Option<::std::string::String>,
-    ///The stored JSON, parsed. A value that is not valid JSON comes back as its raw string. `null` when none.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub metadata: ::std::option::Option<::serde_json::Value>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub resource_id: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub resource_type: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub tenant_id: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub tenant_name: ::std::option::Option<::std::string::String>,
-    ///`null` only if the tenant row is gone (it is referenced by FK, so this should not happen).
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub tenant_slug: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub tenant_tier: ::std::option::Option<PlatformAuditTenantEventTenantTier>,
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventActorClientId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
-///`PlatformAuditTenantEventPage`
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
-pub struct PlatformAuditTenantEventPage {
-    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
-    pub items: ::std::vec::Vec<PlatformAuditTenantEvent>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub next_cursor: ::std::option::Option<::std::string::String>,
+///The account id, the token's row id, the trust rule's row id, or the component's name.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventActorId(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventActorId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
 }
-///`PlatformAuditTenantEventTenantTier`
+impl ::std::convert::From<PlatformAuditTenantEventActorId> for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventActorId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventActorId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventActorId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PlatformAuditTenantEventActorId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventActorId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///What the event said at the time. It becomes "Deleted user" when the account is deleted.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventActorName(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventActorName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventActorName> for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventActorName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventActorName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 320usize {
+            return Err("longer than 320 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventActorName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventActorName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventActorName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The sign-in subject. Stored for a pipeline or a token, and for a person only on sign-ins and operator events.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventActorSubject(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventActorSubject {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventActorSubject>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventActorSubject) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventActorSubject {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 512usize {
+            return Err("longer than 512 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventActorSubject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventActorSubject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventActorSubject {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventActorType`
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -8200,7 +13051,778 @@ pub struct PlatformAuditTenantEventPage {
     PartialEq,
     PartialOrd
 )]
-pub enum PlatformAuditTenantEventTenantTier {
+pub enum PlatformAuditTenantEventActorType {
+    #[serde(rename = "user")]
+    User,
+    #[serde(rename = "token")]
+    Token,
+    #[serde(rename = "pipeline")]
+    Pipeline,
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "operator")]
+    Operator,
+}
+impl ::std::fmt::Display for PlatformAuditTenantEventActorType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::User => f.write_str("user"),
+            Self::Token => f.write_str("token"),
+            Self::Pipeline => f.write_str("pipeline"),
+            Self::System => f.write_str("system"),
+            Self::Operator => f.write_str("operator"),
+        }
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventActorType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "user" => Ok(Self::User),
+            "token" => Ok(Self::Token),
+            "pipeline" => Ok(Self::Pipeline),
+            "system" => Ok(Self::System),
+            "operator" => Ok(Self::Operator),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventActorType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventActorType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///Present when an agent made the request for the actor, who is still the one responsible. Absent means no agent is known, not that a person was proved.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PlatformAuditTenantEventAgent {
+    ///What the client calls itself, such as `claude-code`. Its own claim.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client: ::std::option::Option<PlatformAuditTenantEventAgentClient>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<PlatformAuditTenantEventAgentVersion>,
+}
+///What the client calls itself, such as `claude-code`. Its own claim.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventAgentClient(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventAgentClient {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventAgentClient>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventAgentClient) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventAgentClient {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventAgentClient {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventAgentClient {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventAgentClient {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventAgentVersion`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventAgentVersion(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventAgentVersion {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventAgentVersion>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventAgentVersion) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventAgentVersion {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventAgentVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventAgentVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventAgentVersion {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The kind the Audit page filters by, and what decides how long the event is kept.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum PlatformAuditTenantEventCategory {
+    #[serde(rename = "audit")]
+    Audit,
+    #[serde(rename = "decision")]
+    Decision,
+    #[serde(rename = "run")]
+    Run,
+    #[serde(rename = "access")]
+    Access,
+    #[serde(rename = "identity")]
+    Identity,
+    #[serde(rename = "activity")]
+    Activity,
+    #[serde(rename = "operator")]
+    Operator,
+}
+impl ::std::fmt::Display for PlatformAuditTenantEventCategory {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Audit => f.write_str("audit"),
+            Self::Decision => f.write_str("decision"),
+            Self::Run => f.write_str("run"),
+            Self::Access => f.write_str("access"),
+            Self::Identity => f.write_str("identity"),
+            Self::Activity => f.write_str("activity"),
+            Self::Operator => f.write_str("operator"),
+        }
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventCategory {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "audit" => Ok(Self::Audit),
+            "decision" => Ok(Self::Decision),
+            "run" => Ok(Self::Run),
+            "access" => Ok(Self::Access),
+            "identity" => Ok(Self::Identity),
+            "activity" => Ok(Self::Activity),
+            "operator" => Ok(Self::Operator),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventCategory {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventCategory {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///Present on decision events only.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PlatformAuditTenantEventDecision {
+    ///Where it happened, such as `state.lock` or `module.download`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub interaction: ::std::option::Option<PlatformAuditTenantEventDecisionInteraction>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy_id: ::std::option::Option<PlatformAuditTenantEventDecisionPolicyId>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy_name: ::std::option::Option<PlatformAuditTenantEventDecisionPolicyName>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<PlatformAuditTenantEventDecisionSource>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub verdict: ::std::option::Option<PlatformAuditTenantEventDecisionVerdict>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspace_id: ::std::option::Option<PlatformAuditTenantEventDecisionWorkspaceId>,
+}
+///Where it happened, such as `state.lock` or `module.download`.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventDecisionInteraction(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventDecisionInteraction {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventDecisionInteraction>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventDecisionInteraction) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventDecisionInteraction {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventDecisionInteraction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventDecisionInteraction {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventDecisionInteraction {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventDecisionPolicyId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventDecisionPolicyId(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventDecisionPolicyId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventDecisionPolicyId>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventDecisionPolicyId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventDecisionPolicyId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventDecisionPolicyId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventDecisionPolicyId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventDecisionPolicyId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventDecisionPolicyName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventDecisionPolicyName(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventDecisionPolicyName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventDecisionPolicyName>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventDecisionPolicyName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventDecisionPolicyName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 256usize {
+            return Err("longer than 256 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventDecisionPolicyName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventDecisionPolicyName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventDecisionPolicyName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventDecisionSource`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum PlatformAuditTenantEventDecisionSource {
+    #[serde(rename = "builtin")]
+    Builtin,
+    #[serde(rename = "opa")]
+    Opa,
+    #[serde(rename = "scan")]
+    Scan,
+    #[serde(rename = "manual")]
+    Manual,
+    #[serde(rename = "serve_override")]
+    ServeOverride,
+    #[serde(rename = "block_all")]
+    BlockAll,
+}
+impl ::std::fmt::Display for PlatformAuditTenantEventDecisionSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Builtin => f.write_str("builtin"),
+            Self::Opa => f.write_str("opa"),
+            Self::Scan => f.write_str("scan"),
+            Self::Manual => f.write_str("manual"),
+            Self::ServeOverride => f.write_str("serve_override"),
+            Self::BlockAll => f.write_str("block_all"),
+        }
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventDecisionSource {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "builtin" => Ok(Self::Builtin),
+            "opa" => Ok(Self::Opa),
+            "scan" => Ok(Self::Scan),
+            "manual" => Ok(Self::Manual),
+            "serve_override" => Ok(Self::ServeOverride),
+            "block_all" => Ok(Self::BlockAll),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventDecisionSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventDecisionSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`PlatformAuditTenantEventDecisionVerdict`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum PlatformAuditTenantEventDecisionVerdict {
+    #[serde(rename = "block")]
+    Block,
+    #[serde(rename = "warn")]
+    Warn,
+    #[serde(rename = "override")]
+    Override,
+}
+impl ::std::fmt::Display for PlatformAuditTenantEventDecisionVerdict {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Block => f.write_str("block"),
+            Self::Warn => f.write_str("warn"),
+            Self::Override => f.write_str("override"),
+        }
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventDecisionVerdict {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "block" => Ok(Self::Block),
+            "warn" => Ok(Self::Warn),
+            "override" => Ok(Self::Override),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventDecisionVerdict {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventDecisionVerdict {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`PlatformAuditTenantEventDecisionWorkspaceId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventDecisionWorkspaceId(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventDecisionWorkspaceId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventDecisionWorkspaceId>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventDecisionWorkspaceId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventDecisionWorkspaceId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventDecisionWorkspaceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventDecisionWorkspaceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventDecisionWorkspaceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///Made by the producer. Sending the same id twice stores one event.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventId(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventId> for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::new(
+                    "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PlatformAuditTenantEventId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`null` for a platform event, which belongs to no organisation.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct PlatformAuditTenantEventOrg {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    ///`null` when the organisation row is gone.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub slug: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub tier: ::std::option::Option<PlatformAuditTenantEventOrgTier>,
+}
+///The organisation the event belongs to. Null for a platform event, which no customer sees. An operator event carries the organisation it was about, when there was one.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventOrgId(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventOrgId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventOrgId> for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventOrgId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventOrgId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventOrgId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PlatformAuditTenantEventOrgId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventOrgId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventOrgTier`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum PlatformAuditTenantEventOrgTier {
     #[serde(rename = "starter")]
     Starter,
     #[serde(rename = "team")]
@@ -8210,7 +13832,7 @@ pub enum PlatformAuditTenantEventTenantTier {
     #[serde(rename = "enterprise")]
     Enterprise,
 }
-impl ::std::fmt::Display for PlatformAuditTenantEventTenantTier {
+impl ::std::fmt::Display for PlatformAuditTenantEventOrgTier {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Starter => f.write_str("starter"),
@@ -8220,7 +13842,7 @@ impl ::std::fmt::Display for PlatformAuditTenantEventTenantTier {
         }
     }
 }
-impl ::std::str::FromStr for PlatformAuditTenantEventTenantTier {
+impl ::std::str::FromStr for PlatformAuditTenantEventOrgTier {
     type Err = self::error::ConversionError;
     fn from_str(
         value: &str,
@@ -8234,7 +13856,120 @@ impl ::std::str::FromStr for PlatformAuditTenantEventTenantTier {
         }
     }
 }
-impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventTenantTier {
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventOrgTier {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PlatformAuditTenantEventOrgTier {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`ok`: it happened. `denied`: the caller was not allowed to ask. `refused`: the caller was allowed to ask and the answer was no. `error`: Terramantle failed.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum PlatformAuditTenantEventOutcome {
+    #[serde(rename = "ok")]
+    Ok,
+    #[serde(rename = "denied")]
+    Denied,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "error")]
+    Error,
+}
+impl ::std::fmt::Display for PlatformAuditTenantEventOutcome {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Ok => f.write_str("ok"),
+            Self::Denied => f.write_str("denied"),
+            Self::Refused => f.write_str("refused"),
+            Self::Error => f.write_str("error"),
+        }
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventOutcome {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "ok" => Ok(Self::Ok),
+            "denied" => Ok(Self::Denied),
+            "refused" => Ok(Self::Refused),
+            "error" => Ok(Self::Error),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PlatformAuditTenantEventOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`PlatformAuditTenantEventPage`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct PlatformAuditTenantEventPage {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub items: ::std::vec::Vec<PlatformAuditTenantEvent>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_cursor: ::std::option::Option<::std::string::String>,
+}
+///The id a refusal printed for the user.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventReference(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventReference {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventReference> for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventReference) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventReference {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventReference {
     type Error = self::error::ConversionError;
     fn try_from(
         value: &str,
@@ -8243,12 +13978,976 @@ impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventTenantTier {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String>
-for PlatformAuditTenantEventTenantTier {
+for PlatformAuditTenantEventReference {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventReference {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventSeverity`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum PlatformAuditTenantEventSeverity {
+    #[serde(rename = "info")]
+    Info,
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "medium")]
+    Medium,
+    #[serde(rename = "high")]
+    High,
+    #[serde(rename = "critical")]
+    Critical,
+}
+impl ::std::fmt::Display for PlatformAuditTenantEventSeverity {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Info => f.write_str("info"),
+            Self::Low => f.write_str("low"),
+            Self::Medium => f.write_str("medium"),
+            Self::High => f.write_str("high"),
+            Self::Critical => f.write_str("critical"),
+        }
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventSeverity {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "info" => Ok(Self::Info),
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
+            "high" => Ok(Self::High),
+            "critical" => Ok(Self::Critical),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventSeverity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The request behind the event. Absent when there was none: a webhook, a cron, a scanner's report.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PlatformAuditTenantEventSource {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub address: ::std::option::Option<PlatformAuditTenantEventSourceAddress>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client: ::std::option::Option<PlatformAuditTenantEventSourceClient>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client_version: ::std::option::Option<
+        PlatformAuditTenantEventSourceClientVersion,
+    >,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub country: ::std::option::Option<PlatformAuditTenantEventSourceCountry>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub method: ::std::option::Option<PlatformAuditTenantEventSourceMethod>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<PlatformAuditTenantEventSourcePath>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub request_id: ::std::option::Option<PlatformAuditTenantEventSourceRequestId>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub trace_id: ::std::option::Option<PlatformAuditTenantEventSourceTraceId>,
+    ///The full text. Stored only on sign-ins and operator events.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub user_agent: ::std::option::Option<PlatformAuditTenantEventSourceUserAgent>,
+}
+///`PlatformAuditTenantEventSourceAddress`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventSourceAddress(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventSourceAddress {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventSourceAddress>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventSourceAddress) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventSourceAddress {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventSourceAddress {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventSourceAddress {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventSourceAddress {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventSourceClient`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventSourceClient(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventSourceClient {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventSourceClient>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventSourceClient) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventSourceClient {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventSourceClient {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventSourceClient {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventSourceClient {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventSourceClientVersion`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventSourceClientVersion(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventSourceClientVersion {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventSourceClientVersion>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventSourceClientVersion) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventSourceClientVersion {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventSourceClientVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventSourceClientVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventSourceClientVersion {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventSourceCountry`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventSourceCountry(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventSourceCountry {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventSourceCountry>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventSourceCountry) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventSourceCountry {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 8usize {
+            return Err("longer than 8 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventSourceCountry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventSourceCountry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventSourceCountry {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventSourceMethod`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventSourceMethod(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventSourceMethod {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventSourceMethod>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventSourceMethod) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventSourceMethod {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 16usize {
+            return Err("longer than 16 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventSourceMethod {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventSourceMethod {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventSourceMethod {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventSourcePath`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventSourcePath(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventSourcePath {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventSourcePath> for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventSourcePath) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventSourcePath {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 1024usize {
+            return Err("longer than 1024 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventSourcePath {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventSourcePath {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventSourcePath {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventSourceRequestId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventSourceRequestId(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventSourceRequestId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventSourceRequestId>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventSourceRequestId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventSourceRequestId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventSourceRequestId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventSourceRequestId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventSourceRequestId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventSourceTraceId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventSourceTraceId(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventSourceTraceId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventSourceTraceId>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventSourceTraceId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventSourceTraceId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventSourceTraceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventSourceTraceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventSourceTraceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The full text. Stored only on sign-ins and operator events.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventSourceUserAgent(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventSourceUserAgent {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventSourceUserAgent>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventSourceUserAgent) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventSourceUserAgent {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 512usize {
+            return Err("longer than 512 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventSourceUserAgent {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventSourceUserAgent {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventSourceUserAgent {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///One line of plain text saying what happened. Search runs over this, so a decision's reason goes here.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventSummary(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventSummary {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventSummary> for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventSummary) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventSummary {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 500usize {
+            return Err("longer than 500 characters".into());
+        }
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventSummary {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PlatformAuditTenantEventSummary {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventSummary {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`PlatformAuditTenantEventTarget`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct PlatformAuditTenantEventTarget {
+    ///The row id.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<PlatformAuditTenantEventTargetId>,
+    ///A machine key a row can be linked from, such as `workspace:<name>`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub key: ::std::option::Option<PlatformAuditTenantEventTargetKey>,
+    ///What the event is about. Each event type fixes this where it has one.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<PlatformAuditTenantEventTargetKind>,
+    ///The name a person would use.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<PlatformAuditTenantEventTargetLabel>,
+}
+///The row id.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventTargetId(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventTargetId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventTargetId> for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventTargetId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventTargetId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 128usize {
+            return Err("longer than 128 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventTargetId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventTargetId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventTargetId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///A machine key a row can be linked from, such as `workspace:<name>`.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventTargetKey(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventTargetKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventTargetKey> for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventTargetKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventTargetKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 512usize {
+            return Err("longer than 512 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventTargetKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventTargetKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventTargetKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///What the event is about. Each event type fixes this where it has one.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventTargetKind(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventTargetKind {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventTargetKind> for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventTargetKind) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventTargetKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 64usize {
+            return Err("longer than 64 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventTargetKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventTargetKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventTargetKind {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The name a person would use.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventTargetLabel(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventTargetLabel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventTargetLabel>
+for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventTargetLabel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventTargetLabel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() > 512usize {
+            return Err("longer than 512 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventTargetLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for PlatformAuditTenantEventTargetLabel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventTargetLabel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The event type, such as `member.role_changed`.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PlatformAuditTenantEventType(::std::string::String);
+impl ::std::ops::Deref for PlatformAuditTenantEventType {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PlatformAuditTenantEventType> for ::std::string::String {
+    fn from(value: PlatformAuditTenantEventType) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PlatformAuditTenantEventType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::new("^(platform\\.)?[a-z_]+\\.[a-z_]+$").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^(platform\\.)?[a-z_]+\\.[a-z_]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformAuditTenantEventType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PlatformAuditTenantEventType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PlatformAuditTenantEventType {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 ///`PlatformBacklogSubmission`
@@ -8852,6 +15551,113 @@ pub struct PlatformCronRun {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub task: ::std::option::Option<::std::string::String>,
 }
+///`PlatformEncryptionProgress`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct PlatformEncryptionProgress {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub already_encrypted: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub bytes_total: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub class: ::std::option::Option<PlatformEncryptionProgressClass>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub completed_at: ::std::option::Option<i64>,
+    ///The last row id handled in this pass; empty at the start of one.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub cursor: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub encrypted: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub encrypted_total: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub failed: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_error: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_error_key: ::std::option::Option<::std::string::String>,
+    ///Rows naming an object that is not in the bucket.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub missing: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub pass_started_at: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub passes: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub scanned: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<i64>,
+}
+///`PlatformEncryptionProgressClass`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum PlatformEncryptionProgressClass {
+    #[serde(rename = "state")]
+    State,
+    #[serde(rename = "state_quarantine")]
+    StateQuarantine,
+    #[serde(rename = "plan")]
+    Plan,
+    #[serde(rename = "plan_binary")]
+    PlanBinary,
+    #[serde(rename = "module")]
+    Module,
+    #[serde(rename = "originals_expiry")]
+    OriginalsExpiry,
+}
+impl ::std::fmt::Display for PlatformEncryptionProgressClass {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::State => f.write_str("state"),
+            Self::StateQuarantine => f.write_str("state_quarantine"),
+            Self::Plan => f.write_str("plan"),
+            Self::PlanBinary => f.write_str("plan_binary"),
+            Self::Module => f.write_str("module"),
+            Self::OriginalsExpiry => f.write_str("originals_expiry"),
+        }
+    }
+}
+impl ::std::str::FromStr for PlatformEncryptionProgressClass {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "state" => Ok(Self::State),
+            "state_quarantine" => Ok(Self::StateQuarantine),
+            "plan" => Ok(Self::Plan),
+            "plan_binary" => Ok(Self::PlanBinary),
+            "module" => Ok(Self::Module),
+            "originals_expiry" => Ok(Self::OriginalsExpiry),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformEncryptionProgressClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PlatformEncryptionProgressClass {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`PlatformEntitlementRequest`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct PlatformEntitlementRequest {
@@ -8881,6 +15687,58 @@ pub struct PlatformEntitlementResult {
     pub revoked: ::std::option::Option<bool>,
     #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
     pub type_: ::std::option::Option<::std::string::String>,
+}
+///`PlatformEventsHealth`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct PlatformEventsHealth {
+    ///The size of the record's database.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub database_bytes: ::std::option::Option<i64>,
+    ///Of those, how many arrived dead-lettered.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub dead_lettered: ::std::option::Option<i64>,
+    ///Events in the record.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub events: ::std::option::Option<i64>,
+    ///The last prune that finished cleanly.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_good_prune_at: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_prune: ::std::option::Option<PlatformEventsPrune>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_rejected_at: ::std::option::Option<i64>,
+    ///Rejected events not yet sent again.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub rejected: ::std::option::Option<i64>,
+}
+///`PlatformEventsPrune`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct PlatformEventsPrune {
+    ///Events removed because they were older than their organisation's tier keeps.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub deleted: ::std::option::Option<i64>,
+    ///Organisations whose events were all erased, because the organisation was purged.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub erased: ::std::option::Option<i64>,
+    ///`null` while it runs, and for one that never finished.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok: ::std::option::Option<bool>,
+    ///Organisations it asked about.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub organisations: ::std::option::Option<i64>,
+    ///Epoch milliseconds.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub started_at: ::std::option::Option<i64>,
+    ///It stopped at its budget. The next run carries on.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub truncated: ::std::option::Option<bool>,
+    ///Organisations with events that the main database does not know and has no tombstone for. Skipped.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub unknown: ::std::option::Option<i64>,
 }
 ///`PlatformFlag`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -13261,6 +20119,92 @@ pub struct PlatformPurgePlanPreconditionGatesItem {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub satisfied: ::std::option::Option<bool>,
 }
+///`PlatformRejectedEvent`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct PlatformRejectedEvent {
+    ///The event's own id, when what arrived had one.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub event_id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub event_type: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub org_id: ::std::option::Option<::std::string::String>,
+    ///The field the schema refused, when it said which.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<::std::string::String>,
+    ///What arrived, as text.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub raw: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub received_at: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub resent_at: ::std::option::Option<i64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<PlatformRejectedEventSource>,
+}
+///`PlatformRejectedEventSource`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum PlatformRejectedEventSource {
+    #[serde(rename = "validation")]
+    Validation,
+    #[serde(rename = "insert")]
+    Insert,
+    #[serde(rename = "dead_letter")]
+    DeadLetter,
+}
+impl ::std::fmt::Display for PlatformRejectedEventSource {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Validation => f.write_str("validation"),
+            Self::Insert => f.write_str("insert"),
+            Self::DeadLetter => f.write_str("dead_letter"),
+        }
+    }
+}
+impl ::std::str::FromStr for PlatformRejectedEventSource {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "validation" => Ok(Self::Validation),
+            "insert" => Ok(Self::Insert),
+            "dead_letter" => Ok(Self::DeadLetter),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PlatformRejectedEventSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PlatformRejectedEventSource {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`PlatformTelemetryJourney`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct PlatformTelemetryJourney {
@@ -14549,9 +21493,9 @@ impl ::std::convert::TryFrom<::std::string::String> for PlatformTenantsDetailTen
 ///`PlatformTenantsDetailUsage`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct PlatformTenantsDetailUsage {
-    ///`null` is expected on Starter, which writes no tenant audit events.
+    ///The newest event in the organisation's record. `null` when it has none or the record could not be asked.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub last_audit_event_at: ::std::option::Option<i64>,
+    pub last_event_at: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub last_module_publish_at: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -16027,7 +22971,7 @@ the handler has always written it, and it was missing from this list.
 
 `state.write` is a state POST refused because no write-capable lock vouched for it (the
 body is kept in quarantine). `state.plan_bypass` is an admin opening the break-glass window
-for "require a passing plan", and `state.quarantine` an admin accepting a quarantined
+for "require a passing plan", and `state.quarantine_accepted` an admin accepting a quarantined
 write; both are `override`s.
 */
 #[derive(
@@ -16264,7 +23208,7 @@ pub struct PolicySettings {
     ///Epoch milliseconds.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub last_changed_at: ::std::option::Option<i64>,
-    ///Email of whoever last changed these settings, from the audit log.
+    ///Email of whoever last changed these settings. Kept on the settings themselves, so it is known on every tier and however old the change is.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub last_changed_by: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -16310,7 +23254,7 @@ and the rate limit was not consumed.
     ///Epoch milliseconds.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub last_changed_at: ::std::option::Option<i64>,
-    ///Email of whoever last changed these settings, from the audit log.
+    ///Email of whoever last changed these settings. Kept on the settings themselves, so it is known on every tier and however old the change is.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub last_changed_by: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -16580,106 +23524,6 @@ with an explicit `scanned` flag are on the detail route's `versions[]`
 */
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub vuln_count: ::std::option::Option<i64>,
-}
-/**An auto-patch request's outcome. Most statuses are deliberate no-ops, and they are
-distinct on purpose: `nothing_to_patch`, `cooling_down` and `abandoned` call for very
-different operator responses.
-*/
-#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
-pub struct ProviderAutoPatchOutcome {
-    ///Why the base cannot be built, on `unbuildable_base`.
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub failure_reason: ::std::option::Option<::std::string::String>,
-    ///The patched revision involved (`<base>-0.0.<rev>`).
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub full_version: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub job_id: ::std::option::Option<::std::string::String>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub queue_limit: ::std::option::Option<i64>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub queued: ::std::option::Option<i64>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub status: ::std::option::Option<ProviderAutoPatchOutcomeStatus>,
-}
-///`ProviderAutoPatchOutcomeStatus`
-#[derive(
-    ::serde::Deserialize,
-    ::serde::Serialize,
-    Clone,
-    Copy,
-    Debug,
-    Eq,
-    Hash,
-    Ord,
-    PartialEq,
-    PartialOrd
-)]
-pub enum ProviderAutoPatchOutcomeStatus {
-    #[serde(rename = "queued")]
-    Queued,
-    #[serde(rename = "already_active")]
-    AlreadyActive,
-    #[serde(rename = "already_published")]
-    AlreadyPublished,
-    #[serde(rename = "nothing_to_patch")]
-    NothingToPatch,
-    #[serde(rename = "cooling_down")]
-    CoolingDown,
-    #[serde(rename = "abandoned")]
-    Abandoned,
-    #[serde(rename = "unbuildable_base")]
-    UnbuildableBase,
-    #[serde(rename = "fleet_saturated")]
-    FleetSaturated,
-}
-impl ::std::fmt::Display for ProviderAutoPatchOutcomeStatus {
-    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
-        match *self {
-            Self::Queued => f.write_str("queued"),
-            Self::AlreadyActive => f.write_str("already_active"),
-            Self::AlreadyPublished => f.write_str("already_published"),
-            Self::NothingToPatch => f.write_str("nothing_to_patch"),
-            Self::CoolingDown => f.write_str("cooling_down"),
-            Self::Abandoned => f.write_str("abandoned"),
-            Self::UnbuildableBase => f.write_str("unbuildable_base"),
-            Self::FleetSaturated => f.write_str("fleet_saturated"),
-        }
-    }
-}
-impl ::std::str::FromStr for ProviderAutoPatchOutcomeStatus {
-    type Err = self::error::ConversionError;
-    fn from_str(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        match value {
-            "queued" => Ok(Self::Queued),
-            "already_active" => Ok(Self::AlreadyActive),
-            "already_published" => Ok(Self::AlreadyPublished),
-            "nothing_to_patch" => Ok(Self::NothingToPatch),
-            "cooling_down" => Ok(Self::CoolingDown),
-            "abandoned" => Ok(Self::Abandoned),
-            "unbuildable_base" => Ok(Self::UnbuildableBase),
-            "fleet_saturated" => Ok(Self::FleetSaturated),
-            _ => Err("invalid value".into()),
-        }
-    }
-}
-impl ::std::convert::TryFrom<&str> for ProviderAutoPatchOutcomeStatus {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: &str,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        value.parse()
-    }
-}
-impl ::std::convert::TryFrom<::std::string::String> for ProviderAutoPatchOutcomeStatus {
-    type Error = self::error::ConversionError;
-    fn try_from(
-        value: ::std::string::String,
-    ) -> ::std::result::Result<Self, self::error::ConversionError> {
-        value.parse()
-    }
 }
 ///`ProviderBuildFlowResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -18774,6 +25618,20 @@ pub struct ServeOverrideResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub serve_override: ::std::option::Option<ServeOverride>,
 }
+///`SetNotificationEmailResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct SetNotificationEmailResponse {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub changed: ::std::vec::Vec<SetNotificationEmailResponseChangedItem>,
+}
+///`SetNotificationEmailResponseChangedItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct SetNotificationEmailResponseChangedItem {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub mine: ::std::option::Option<NotificationEmailSetting>,
+    #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
+    pub type_: ::std::option::Option<::std::string::String>,
+}
 ///`SetPlanPolicyConfigResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct SetPlanPolicyConfigResponse {
@@ -19167,16 +26025,28 @@ an explicit `registry.opentofu.org` means `opentofu.org`, anything else defaults
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub upstream: ::std::option::Option<ProviderUpstream>,
 }
-///`StateResourceDeleteResult`
+/**The two counts are separate because they answer different questions. `removed` is how many
+resources are gone, so the new version's `resource_count` fell by exactly that.
+`removed_instances` is how many indexes were taken out of resources that are still there,
+which does not move `resource_count` at all. A resource emptied by removing every one of
+its instances counts once in `removed` and not in `removed_instances`.
+*/
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct StateResourceDeleteResult {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub idempotent_replay: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub ok: ::std::option::Option<bool>,
-    ///`null` on an idempotent replay — the removal already happened.
+    /**Whole resources removed. A count, not a list: the addresses that were asked for are in
+the request and in the audit event. `null` on an idempotent replay — the removal
+already happened, and the first response carried the count.
+*/
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub removed: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    pub removed: ::std::option::Option<i64>,
+    /**Instances removed from resources that remain. `null` on an idempotent replay.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub removed_instances: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub scan_enqueued: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -19564,6 +26434,12 @@ pub struct StateVersionSummary {
     pub actor_name: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub actor_type: ::std::option::Option<ActorType>,
+    /**Set when the client encrypted this version before pushing it. It is stored and
+served but never scanned: `scan_status` is `failed`, and its finding and resource
+counts say nothing about it.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client_encryption: ::std::option::Option<StateVersionSummaryClientEncryption>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub critical_count: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -19606,6 +26482,61 @@ pub struct StateVersionSummary {
     pub vcs_repository: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub vcs_sha: ::std::option::Option<::std::string::String>,
+}
+/**Set when the client encrypted this version before pushing it. It is stored and
+served but never scanned: `scan_status` is `failed`, and its finding and resource
+counts say nothing about it.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum StateVersionSummaryClientEncryption {
+    #[serde(rename = "opentofu-v0")]
+    OpentofuV0,
+}
+impl ::std::fmt::Display for StateVersionSummaryClientEncryption {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::OpentofuV0 => f.write_str("opentofu-v0"),
+        }
+    }
+}
+impl ::std::str::FromStr for StateVersionSummaryClientEncryption {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "opentofu-v0" => Ok(Self::OpentofuV0),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for StateVersionSummaryClientEncryption {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for StateVersionSummaryClientEncryption {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`StateWorkspaceActivity`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -19940,6 +26871,12 @@ compatibility: it was the raw column before the two blocks were separated.
     ///The plan gate's own reasons for the plan block, `; `-joined. Never a plan value.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub blocked_reason: ::std::option::Option<::std::string::String>,
+    /**Set when the latest version was encrypted by its client. Such a version is stored
+and served but never scanned: `scan_status` is `failed`, and the finding and
+resource counts say nothing about it.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub client_encryption: ::std::option::Option<StateWorkspaceSummaryClientEncryption>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub created_at: ::std::option::Option<Timestamp>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -20087,6 +27024,61 @@ impl<'de> ::serde::Deserialize<'de> for StateWorkspaceSummaryBlocked {
     {
         Self::try_from(<i64>::deserialize(deserializer)?)
             .map_err(|e| { <D::Error as ::serde::de::Error>::custom(e.to_string()) })
+    }
+}
+/**Set when the latest version was encrypted by its client. Such a version is stored
+and served but never scanned: `scan_status` is `failed`, and the finding and
+resource counts say nothing about it.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum StateWorkspaceSummaryClientEncryption {
+    #[serde(rename = "opentofu-v0")]
+    OpentofuV0,
+}
+impl ::std::fmt::Display for StateWorkspaceSummaryClientEncryption {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::OpentofuV0 => f.write_str("opentofu-v0"),
+        }
+    }
+}
+impl ::std::str::FromStr for StateWorkspaceSummaryClientEncryption {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "opentofu-v0" => Ok(Self::OpentofuV0),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for StateWorkspaceSummaryClientEncryption {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for StateWorkspaceSummaryClientEncryption {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 ///`1` ⇒ that plan passed, or was approved.
@@ -20987,6 +27979,12 @@ otherwise.
     )]
     pub providers_v1: ::std::option::Option<::std::string::String>,
 }
+///`TestNotificationDestinationResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct TestNotificationDestinationResponse {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub delivery_id: ::std::option::Option<::std::string::String>,
+}
 ///Billing tier. Drives every quota in `QuotaExceeded`.
 #[derive(
     ::serde::Deserialize,
@@ -21085,6 +28083,12 @@ subscription. What makes a user billable is activity, not membership: see
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub max_versions_per_module: ::std::option::Option<i64>,
+    ///Agent tool calls a day at `/mcp`, resetting at 00:00 UTC. `null` ⇒ no daily limit.
+    #[serde(
+        rename = "mcpCallsPerDay",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub mcp_calls_per_day: ::std::option::Option<i64>,
     ///Module ceiling. `null` ⇒ unlimited.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub modules: ::std::option::Option<i64>,
@@ -21854,6 +28858,80 @@ impl ::std::convert::TryFrom<::std::string::String> for TokenScope {
 pub struct UpdateBillingDetailsResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub details: ::std::option::Option<BillingDetails>,
+}
+///`UpdateNotificationDestinationResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct UpdateNotificationDestinationResponse {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub destination: ::std::option::Option<NotificationDestination>,
+}
+///`UpdateOrgAgentAccessResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct UpdateOrgAgentAccessResponse {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub agent_access: ::std::option::Option<UpdateOrgAgentAccessResponseAgentAccess>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok: ::std::option::Option<bool>,
+}
+///`UpdateOrgAgentAccessResponseAgentAccess`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum UpdateOrgAgentAccessResponseAgentAccess {
+    #[serde(rename = "off")]
+    Off,
+    #[serde(rename = "read")]
+    Read,
+    #[serde(rename = "draft")]
+    Draft,
+}
+impl ::std::fmt::Display for UpdateOrgAgentAccessResponseAgentAccess {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Off => f.write_str("off"),
+            Self::Read => f.write_str("read"),
+            Self::Draft => f.write_str("draft"),
+        }
+    }
+}
+impl ::std::str::FromStr for UpdateOrgAgentAccessResponseAgentAccess {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "off" => Ok(Self::Off),
+            "read" => Ok(Self::Read),
+            "draft" => Ok(Self::Draft),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for UpdateOrgAgentAccessResponseAgentAccess {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for UpdateOrgAgentAccessResponseAgentAccess {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`UpdateOrgEndpointProbingResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]

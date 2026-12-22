@@ -48,6 +48,8 @@ TTY-aware status. Full design notes live in the
 - 📦 **CI lock-file uploader** — `lock push` with eventually-consistent posture (`--fail-on-atrisk`).
 - 🗄️ **State operations** — `state ls/versions/promote/rollback/unlock`, confirmations + `--force`.
 - 🧪 **Plan gate** — `plan push` checks your saved plan against the workspace's current state, sends it (binary + `show -json`) and prints the policy gate's verdict — PASS, WARN or BLOCKED — in the same round trip; `plan show` and `plan approve` are the review; `plan pull` downloads the gated binary, pinned to the sha-256 you expect, and hands it to `terraform apply`. The URL is derived from your backend `address`, nothing to configure.
+- 🤖 **AI agents** — `terramantle mcp` connects Claude Code, Cursor or any MCP client to your org with your own sign-in: which workspaces a CVE reaches, why a plan is blocked, a module review, a policy draft tried on a real plan. [How](#ai-agents-mcp).
+- 🩺 **Exposure** — `exposure` lists what is vulnerable and every workspace it reaches, and says what it could not check; `state slow-applies` ranks applies by time.
 - 🔐 **Five auth modes, zero hardcoding** — GitHub/GitLab OIDC, device login, portal bot tokens, raw token; every client id and endpoint is fetched from a discovery endpoint at runtime.
 - 🧭 **kubectl-style contexts** — switch org/workspace with `context use`.
 - 🖥️ **Cross-platform** — macOS (arm64/x86_64), Linux (x86_64/arm64), Windows; static binaries + Homebrew + shell installer.
@@ -107,8 +109,11 @@ terramantle
 │   └── publish [--all] […]     # package · terraform-docs · hash · upload · tag
 ├── lock
 │   └── push [path]             # upload .terraform.lock.hcl (default ./)
+├── exposure [--cve ID]         # what is vulnerable, and which workspaces it reaches
+├── mcp                         # connect an AI agent (the agent starts it)
 ├── state
 │   ├── ls                      # workspaces in the org
+│   ├── slow-applies            # slowest applies, and what was measured
 │   ├── versions <workspace>    # version history (serial, actor, pushed_at)
 │   ├── promote <workspace> <versionId>       # restore a historical version to latest
 │   ├── rollback <workspace> [--to <serial>]  # promote previous (or --to) serial
@@ -499,6 +504,30 @@ value in cleartext, so it is stored with the state, behind the same access. In t
 scaffolded pipelines a blocked plan on the default branch does not fail the plan job:
 the apply job's pull is refused instead, so that once the plan is approved, re-running
 the apply job applies *that* plan rather than planning again.
+
+## AI agents (`mcp`)
+
+```bash
+terramantle auth login
+claude mcp add terramantle -- terramantle mcp --org acme
+```
+
+For any other agent, configure an MCP server that runs `terramantle mcp`. It speaks MCP on
+stdin and stdout and uses the CLI's sign-in, so there is no token to paste, and the agent sees
+only what you can see. A bot that runs by itself uses its own bot token
+(`TERRAMANTLE_CLIENT_ID` / `_CLIENT_SECRET`).
+
+The tools and skills come from the server, so they improve without a new CLI. Two run here:
+
+- `download_module` unpacks a module into a new temporary folder for the agent to read. An
+  archive with a link, a path outside its folder, or too much in it is refused whole.
+- `test_policy` runs a Rego draft against a real plan before anything is saved, in an embedded
+  engine that is tested against every policy template Terramantle ships.
+
+An agent can save policy **drafts**, which stay switched off until a person turns them on. It
+cannot approve a plan, switch a policy on, or change state, and it is never given the values in
+your state. An admin can limit or switch off agents in the portal, under Settings, Advanced.
+Starter and Team have a daily allowance of tool calls.
 
 ## Publishing (`modules publish` / `state publish` / `repo tag`)
 

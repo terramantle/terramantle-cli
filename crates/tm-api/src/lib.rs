@@ -32,6 +32,7 @@ pub mod spec;
 #[rustfmt::skip]
 pub mod generated;
 
+mod agents;
 mod modules;
 mod orgs;
 mod plans;

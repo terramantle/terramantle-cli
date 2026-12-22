@@ -95,6 +95,22 @@ pub enum Command {
         #[command(subcommand)]
         command: PlanCommand,
     },
+    /// What is vulnerable, and which workspaces it reaches.
+    ///
+    /// Providers, modules and states with critical, high or known-exploited
+    /// findings, and every workspace that runs each. Read the "not checked"
+    /// lines before calling anything clean.
+    Exposure(ExposureArgs),
+    /// Connect an AI agent (Claude Code, Cursor, ...) to this org over MCP.
+    ///
+    /// Speaks MCP on stdin and stdout, using the CLI's own sign-in. An agent
+    /// starts it; you do not run it by hand:
+    ///
+    ///   claude mcp add terramantle -- terramantle mcp
+    ///
+    /// The agent can look things up and save policy DRAFTS. It cannot approve a
+    /// plan, switch a policy on, or change state.
+    Mcp,
     /// Which repos the org trusts for keyless CI auth.
     Trust {
         #[command(subcommand)]
@@ -131,6 +147,19 @@ pub enum Command {
     },
     /// Print version information.
     Version,
+}
+
+#[derive(Debug, Args)]
+pub struct ExposureArgs {
+    /// Only this vulnerability, e.g. CVE-2026-1234.
+    #[arg(long, value_name = "ID")]
+    pub cve: Option<String>,
+    /// Only critical findings (known-exploited ones are always shown).
+    #[arg(long)]
+    pub critical: bool,
+    /// Only what reaches this workspace.
+    #[arg(long = "in", value_name = "WORKSPACE")]
+    pub within: Option<String>,
 }
 
 #[derive(Debug, Args)]
@@ -421,6 +450,18 @@ pub enum LockCommand {
 pub enum StateCommand {
     /// List workspaces in the org.
     Ls,
+    /// The slowest applies, and what was measured about each.
+    ///
+    /// Times run from the lock to the last state write, so `init` and the rest
+    /// of the CI job are not in them.
+    SlowApplies {
+        /// How far back to look.
+        #[arg(long, value_name = "N", default_value_t = 30)]
+        days: u64,
+        /// Rows to show.
+        #[arg(long, value_name = "N", default_value_t = 20)]
+        limit: u64,
+    },
     /// Version history for a workspace.
     Versions {
         /// Workspace name.

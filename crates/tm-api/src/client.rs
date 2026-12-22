@@ -164,6 +164,61 @@ impl HttpClient {
         })
     }
 
+    /// POST a JSON text to `path` and return the status and body WHATEVER the
+    /// status is. For `/mcp`, whose refusals have a body the agent has to be
+    /// shown. Only a 401 is an error, so that the refresh hook still runs.
+    pub fn post_text(
+        &self,
+        path: &str,
+        body: &str,
+        headers: &[(&str, &str)],
+        timeout: std::time::Duration,
+    ) -> Result<(u16, String), ApiError> {
+        let url = self.url(path);
+        self.with_retry(&url, |c| {
+            let mut req = c
+                .apply_auth(c.agent.post(&url))
+                .timeout(timeout)
+                .set("Content-Type", "application/json")
+                .set("Accept", "application/json, text/event-stream");
+            for (k, v) in headers {
+                req = req.set(k, v);
+            }
+            let resp = match req.send_string(body) {
+                Ok(resp) => resp,
+                Err(ureq::Error::Status(401, resp)) => {
+                    let text = resp.into_string().unwrap_or_default();
+                    return Err(ApiError::from_status_with_refusal(
+                        401,
+                        url.clone(),
+                        text,
+                        None,
+                    ));
+                }
+                Err(ureq::Error::Status(_, resp)) => resp,
+                Err(ureq::Error::Transport(t)) => {
+                    return Err(ApiError::Transport {
+                        url: url.clone(),
+                        source: Box::new(t),
+                    })
+                }
+            };
+            let status = resp.status();
+            // Not `into_string`, which stops at 10MB: a large plan's policy
+            // input is bigger than that, and half of one is worse than none.
+            let mut text = String::new();
+            std::io::Read::read_to_string(
+                &mut std::io::Read::take(resp.into_reader(), 128 * 1024 * 1024),
+                &mut text,
+            )
+            .map_err(|source| ApiError::Body {
+                url: url.clone(),
+                source,
+            })?;
+            Ok((status, text))
+        })
+    }
+
     // ── form POST ──────────────────────────────────────────────────────────────
 
     /// POST an `application/x-www-form-urlencoded` body to `path` and deserialize
