@@ -126,6 +126,12 @@ impl<R: Remote> Bridge<R> {
         };
         let id = msg.get("id").filter(|v| !v.is_null())?.clone();
         let method = msg["method"].as_str().unwrap_or_default().to_string();
+        // The newer protocol names the client on every message and has no
+        // `initialize`. Kept, so that the calls a local tool makes carry it too:
+        // a module download with no agent on it is a hole in the audit log.
+        if let Some(name) = client_name(&msg["params"]["_meta"][META_CLIENT]) {
+            self.client_name = Some(name);
+        }
         if method == "initialize" {
             self.client_name = client_name(&msg["params"]["clientInfo"]);
         }
@@ -286,6 +292,22 @@ pub mod tests {
     }
     fn text(v: &Value) -> Value {
         serde_json::from_str(v["result"]["content"][0]["text"].as_str().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_local_tools_own_call_names_the_agent_too() {
+        let refused = json!({"jsonrpc":"2.0","id":"local","result":{"isError":true,"content":[{"type":"text","text":"{\"error\":\"x\"}"}]}});
+        let mut b = bridge(vec![(200, refused)]);
+        let call = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+            "name":"download_module","arguments":{"module":"vpc/aws","version":"1.0.0"},
+            "_meta":{ META_VERSION: "2026-07-28", META_CLIENT: {"name":"claude-code","version":"2.1"} }
+        }});
+        b.answer(&call.to_string()).unwrap();
+        let (_, headers) = &b.remote.sent[0];
+        assert!(
+            headers.contains(&("X-Mcp-Client".into(), "claude-code/2.1".into())),
+            "{headers:?}"
+        );
     }
 
     #[test]
