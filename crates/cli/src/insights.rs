@@ -63,7 +63,13 @@ fn count(v: Option<i64>) -> String {
 pub fn render_exposure(e: &OrgExposure) -> String {
     let mut out = String::new();
     if e.providers.is_empty() && e.modules.is_empty() && e.states.is_empty() {
-        out.push_str("Nothing found.\n");
+        // An org with no workspaces has not been found clean.
+        let none = e.coverage.as_ref().and_then(|c| c.workspaces) == Some(0);
+        out.push_str(if none {
+            "Nothing found, but this org has no workspaces, so none were checked.\n"
+        } else {
+            "Nothing found.\n"
+        });
     } else {
         let mut t = TableView::new([
             "kind",
@@ -88,9 +94,15 @@ pub fn render_exposure(e: &OrgExposure) -> String {
             } else {
                 "provider"
             };
+            // The same name and version from another registry is another build,
+            // with its own findings and its own fix.
+            let from = match p.upstream.as_deref() {
+                None | Some("terraform.io") => String::new(),
+                Some(other) => format!(" ({other})"),
+            };
             t.row([
                 kind.to_string(),
-                format!("{}@{}", word(&p.provider), word(&p.version)),
+                format!("{}@{}{from}", word(&p.provider), word(&p.version)),
                 count(p.critical),
                 count(p.high),
                 count(p.known_exploited),
@@ -222,6 +234,29 @@ mod tests {
             text.contains("5 workspaces with no plan or lock file: a, b, c, d +1"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn no_workspaces_is_not_clean() {
+        let e: OrgExposure = serde_json::from_value(json!({
+            "workspaces": [], "providers": [], "modules": [], "states": [],
+            "coverage": { "workspaces": 0 }
+        }))
+        .unwrap();
+        assert!(render_exposure(&e).contains("no workspaces, so none were checked"));
+    }
+
+    #[test]
+    fn the_same_provider_from_two_registries_can_be_told_apart() {
+        let one = |upstream: &str| json!({ "provider": "hashicorp/random", "upstream": upstream, "version": "3.9.1" });
+        let e: OrgExposure = serde_json::from_value(json!({
+            "workspaces": [], "modules": [], "states": [],
+            "providers": [one("terraform.io"), one("opentofu.org")]
+        }))
+        .unwrap();
+        let text = render_exposure(&e);
+        assert!(text.contains("random@3.9.1 (opentofu.org)"), "{text}");
+        assert!(!text.contains("(terraform.io)"), "{text}");
     }
 
     #[test]
