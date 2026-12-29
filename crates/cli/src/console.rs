@@ -12,12 +12,16 @@ use tm_auth::discovery;
 use crate::cli::{Cli, ConsoleArgs};
 use crate::commands::CmdResult;
 
-/// Resolve the URL to open: `--url` > `TERRAMANTLE_PORTAL_URL` > discovery >
-/// [`tm_config::DEFAULT_PORTAL_URL`], with `path` appended when given.
-fn resolve_url(args: &ConsoleArgs, api_url: &str) -> String {
-    let override_url = args
-        .url
-        .clone()
+/// The portal's origin for the deployment at `api_url`, with no trailing slash:
+/// `url_flag` (`--url`) > `TERRAMANTLE_PORTAL_URL` > discovery >
+/// [`tm_config::DEFAULT_PORTAL_URL`].
+///
+/// Shared with the "you are not in an organisation yet" message
+/// ([`crate::discovery::NoOrgYet`]), so the address a person is told to open is
+/// the one `terramantle console` opens for them.
+pub fn portal_origin(url_flag: Option<&str>, api_url: &str) -> String {
+    let override_url = url_flag
+        .map(str::to_string)
         .or_else(|| std::env::var("TERRAMANTLE_PORTAL_URL").ok())
         .filter(|s| !s.is_empty());
 
@@ -28,11 +32,15 @@ fn resolve_url(args: &ConsoleArgs, api_url: &str) -> String {
         (None, Ok(disco)) => disco.portal_url(None).to_string(),
         (None, Err(_)) => tm_config::DEFAULT_PORTAL_URL.to_string(),
     };
+    base.trim_end_matches('/').to_string()
+}
 
-    let base = base.trim_end_matches('/');
+/// Resolve the URL to open: [`portal_origin`], with `path` appended when given.
+fn resolve_url(args: &ConsoleArgs, api_url: &str) -> String {
+    let base = portal_origin(args.url.as_deref(), api_url);
     match args.path.as_deref().map(|p| p.trim_start_matches('/')) {
         Some(path) if !path.is_empty() => format!("{base}/{path}"),
-        _ => base.to_string(),
+        _ => base,
     }
 }
 

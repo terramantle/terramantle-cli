@@ -87,11 +87,18 @@ Requires a stable Rust toolchain ([rustup](https://rustup.rs)).
 
 ```sh
 terramantle auth login             # device flow (human); auto-detected in CI
+terramantle console                # once: sign in to the portal to create your organisation, or accept an invitation
 terramantle context set acme --org acme --workspace prod
 terramantle context use acme       # kubectl-style: pick the default org/workspace
 terramantle providers ls           # providers in use, with Trust verdicts inline
 terramantle lock push              # upload ./.terraform.lock.hcl to the current workspace
 ```
+
+The portal step happens once per person, and only the portal can do it: signing in
+there lets you into an organisation that invited you (or that owns your email domain),
+or has you name your own. The CLI does not create organisations. Until you are in one,
+any command that needs an org says so and gives the portal's address, rather than asking
+for an `--org` you do not have.
 
 ## Commands
 
@@ -509,6 +516,7 @@ the apply job applies *that* plan rather than planning again.
 
 ```bash
 terramantle auth login
+terramantle console          # once, if you are not in an organisation yet: create it, or accept an invitation
 claude mcp add terramantle -- terramantle mcp --org acme
 ```
 
@@ -697,7 +705,8 @@ highest-wins:
 2. `TERRAMANTLE_*` environment variable
 3. The selected context in the config file
 4. A token-derived server default (single-org humans only)
-5. Otherwise: a precise error
+5. Otherwise: a precise error. A person who is not in an organisation yet is sent to the
+   portal to finish signing up (see the Quickstart); anyone else is asked which org to use (`--org`).
 
 ## Exit codes
 

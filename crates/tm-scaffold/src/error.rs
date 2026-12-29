@@ -23,6 +23,19 @@ pub enum ScaffoldError {
     #[error("no org resolved; pass --org, set TERRAMANTLE_ORG, or select a context")]
     MissingOrg,
 
+    /// A signed-in person who is in no organisation yet, so has no org to pass:
+    /// they finish signing up in the portal, which either lets them into an
+    /// organisation or has them name their own. Distinct from [`MissingOrg`],
+    /// whose "pass --org" is no help to them.
+    ///
+    /// Carries the whole message as text. The CLI writes it, because it is the
+    /// one every other command gives for this and it names the deployment's
+    /// portal, which this crate has no way to look up.
+    ///
+    /// [`MissingOrg`]: ScaffoldError::MissingOrg
+    #[error("{0}")]
+    NoOrgYet(String),
+
     #[error("this command must be run from inside a git repository")]
     NotAGitRepo,
 

@@ -17,9 +17,9 @@ use tm_scaffold::{compute, merge_gitignore, Manifest, ScaffoldError};
 use crate::cli::{Cli, InitArgs, OnlyFilter, UpgradeArgs};
 use crate::commands::CmdResult;
 use crate::confirm;
+use crate::discovery::Session;
 use crate::output::Style;
 use crate::wizard;
-use tm_api::Client;
 
 /// Exit code for `upgrade --check` when the scaffold has drifted.
 ///
@@ -85,14 +85,14 @@ pub fn init(cli: &Cli, args: &InitArgs) -> CmdResult {
     // is an offline operation; only the org picker and the trust offer talk to
     // the registry, so `init --org … --no-trust` must not pay for a network
     // round trip (or stall behind an unreachable one).
-    let client: std::cell::OnceCell<Option<Client>> = std::cell::OnceCell::new();
-    let mut lazy_client = || {
-        client
-            .get_or_init(|| crate::discovery::client_for_wizard(cli))
+    let session: std::cell::OnceCell<Option<Session>> = std::cell::OnceCell::new();
+    let mut lazy_session = || {
+        session
+            .get_or_init(|| crate::discovery::session_for_wizard(cli))
             .as_ref()
     };
 
-    let manifest = wizard::build(cli, args, &root, configured_org, api_url, &mut lazy_client)?;
+    let manifest = wizard::build(cli, args, &root, configured_org, api_url, &mut lazy_session)?;
 
     let want_skeleton = skeleton_wanted(&root, &manifest);
     if !want_skeleton {
@@ -146,8 +146,8 @@ pub fn init(cli: &Cli, args: &InitArgs) -> CmdResult {
     // Registering trust is what stops the first push 401ing, so it is offered
     // here rather than left to be discovered from a failed pipeline.
     if !args.no_trust {
-        if let Some(c) = lazy_client() {
-            crate::trust::offer(c, &manifest, &root, args.yes);
+        if let Some(s) = lazy_session() {
+            crate::trust::offer(&s.client, &manifest, &root, args.yes);
         }
     }
 

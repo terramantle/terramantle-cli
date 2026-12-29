@@ -1,7 +1,10 @@
 //! `auth login/logout/whoami` command wiring (SPEC §5).
 //!
 //! Token type + expiry are decoded from the JWT locally; org(s) come from
-//! `GET /api/orgs` only for human tokens. `/api/auth/me` is never called.
+//! `GET /api/orgs` only for human tokens. `/api/auth/me` is never called, so a
+//! person the portal has never seen has no account here, and one the portal has
+//! seen may still be in no organisation: both are told to finish signing up in
+//! the portal ([`crate::discovery::NoOrgYet`]).
 //! Tokens are never printed at any verbosity (rubric 7).
 
 use tm_api::{ApiError, Client, OrgMembership};
@@ -11,6 +14,7 @@ use tm_auth::{AuthContext, AuthError};
 
 use crate::cli::{AuthCommand, Cli};
 use crate::commands::CmdResult;
+use crate::discovery::{no_org_yet, NoOrgYet};
 use crate::output::{self, TableView};
 
 /// Build the auth context from the resolved config + env/flag overrides,
@@ -47,6 +51,18 @@ pub fn auth_context(cli: &Cli) -> Result<AuthContext, Box<dyn std::error::Error>
 /// hook. Auth failures map to exit 5.
 pub fn api_client(ctx: &AuthContext) -> Result<Client, Box<dyn std::error::Error>> {
     Ok(tm_auth::client(ctx)?)
+}
+
+/// Whether a bearer is a person's (the device flow), as against a CI OIDC or bot
+/// token. Read from the token's own claims, locally. A bearer that is not a JWT
+/// at all is not a person's.
+///
+/// This is what tells "a person in no organisation" from "a machine with no org
+/// list" when `GET /api/orgs` answers the same way for both.
+pub fn is_human_token(token: &str) -> bool {
+    jwt::decode_claims(token)
+        .map(|c| c.token_type() == TokenType::Human)
+        .unwrap_or(false)
 }
 
 /// Resolve the org via the §4 precedence (flag > env > context), **without**
@@ -177,17 +193,48 @@ fn env_cmd(
 /// (no org-list endpoint — org is resolved server-side, per `whoami`) and as a
 /// fallback if the listing call fails, this falls back to the single
 /// `--org`/env/context-resolved org, if any.
+///
+/// A person in no organisation yet is told so on stderr (the vars still print,
+/// so `eval` keeps working) and gets the same fallback: there is no per-org
+/// credential to emit until the portal has put them in an organisation.
 fn terraform_orgs(ctx: &AuthContext, token: &str, resolved_org: Option<&str>) -> Vec<String> {
-    let is_human = jwt::decode_claims(token)
-        .map(|c| c.token_type() == TokenType::Human)
-        .unwrap_or(false);
-    if is_human {
-        match fetch_orgs(ctx, token) {
-            Ok(list) => return list.into_iter().map(|m| m.slug).collect(),
-            Err(e) => eprintln!("warning: could not list orgs for terraform vars: {e}"),
+    if is_human_token(token) {
+        match human_orgs(fetch_orgs(ctx, token)) {
+            HumanOrgs::Listed(list) => return list.into_iter().map(|m| m.slug).collect(),
+            HumanOrgs::NoneYet => eprintln!("note: {}", NoOrgYet::for_api(&ctx.api_url)),
+            HumanOrgs::Denied(e) | HumanOrgs::Failed(e) => {
+                eprintln!("warning: could not list orgs for terraform vars: {e}")
+            }
         }
     }
     resolved_org.map(str::to_string).into_iter().collect()
+}
+
+/// What `GET /api/orgs` answered for a **person's** token, as the two commands
+/// in this file that read it (`whoami`, `env --terraform`) need it told apart.
+#[derive(Debug)]
+enum HumanOrgs {
+    /// At least one membership.
+    Listed(Vec<OrgMembership>),
+    /// In no organisation yet: an empty list, or a 404 because the portal has
+    /// never registered them. The one rule is [`crate::discovery::no_org_yet`].
+    NoneYet,
+    /// 401/403: the token itself was refused. `whoami` exits 5 on this.
+    Denied(ApiError),
+    /// Anything else. Reported as a warning; the rest of the output still stands.
+    Failed(ApiError),
+}
+
+/// Read a person's org listing. Pure, so every case is tested without a server.
+fn human_orgs(listed: Result<Vec<OrgMembership>, ApiError>) -> HumanOrgs {
+    if no_org_yet(&listed, true) {
+        return HumanOrgs::NoneYet;
+    }
+    match listed {
+        Ok(list) => HumanOrgs::Listed(list),
+        Err(e) if auth_status_exit(&e).is_some() => HumanOrgs::Denied(e),
+        Err(e) => HumanOrgs::Failed(e),
+    }
 }
 
 /// Terraform/OpenTofu credential vars for `auth env --terraform`.
@@ -384,14 +431,22 @@ fn whoami(ctx: &AuthContext, cli: &Cli) -> CmdResult {
     let ttype = claims.token_type();
 
     // Human tokens: list orgs from GET /api/orgs. CI OIDC/bot: no org endpoint.
+    let mut none_yet = false;
     let orgs = if ttype == TokenType::Human {
-        match fetch_orgs(ctx, &token) {
-            Ok(o) => Some(o),
-            Err(e) => {
-                if let Some(code) = auth_status_exit(&e) {
-                    eprintln!("error: {e}");
-                    return Ok(code);
-                }
+        match human_orgs(fetch_orgs(ctx, &token)) {
+            HumanOrgs::Listed(o) => Some(o),
+            // In no organisation, whichever way the server said it: the identity
+            // still prints, and in place of an org table with no rows (or a raw
+            // 404) comes what to do about it.
+            HumanOrgs::NoneYet => {
+                none_yet = true;
+                Some(Vec::new())
+            }
+            HumanOrgs::Denied(e) => {
+                eprintln!("error: {e}");
+                return Ok(tm_auth::EXIT_AUTH);
+            }
+            HumanOrgs::Failed(e) => {
                 eprintln!("warning: could not list orgs: {e}");
                 None
             }
@@ -400,7 +455,13 @@ fn whoami(ctx: &AuthContext, cli: &Cli) -> CmdResult {
         None
     };
 
-    render_whoami(&claims, ttype, orgs.as_deref(), cli)
+    let code = render_whoami(&claims, ttype, orgs.as_deref(), cli)?;
+    if none_yet {
+        // stderr, like every other piece of narration, so `-o json` stays clean:
+        // there the same fact is `"orgs": []`.
+        eprintln!("note: {}", NoOrgYet::for_api(&ctx.api_url));
+    }
+    Ok(code)
 }
 
 /// `GET /api/orgs` → memberships (human tokens only). Never calls `/api/auth/me`.
@@ -484,6 +545,9 @@ fn render_whoami(
     println!("{}", view.render());
 
     match orgs {
+        // A person in no organisation: `whoami` says what to do about it after
+        // this returns, and a table with a header and no rows says nothing.
+        Some([]) => {}
         Some(list) => {
             let mut orgview = TableView::new(["org", "role"]);
             for m in list {
@@ -518,6 +582,68 @@ fn dash() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discovery::testing::{listed, not_registered, refused};
+
+    // Unsigned test JWTs: `base64url({"alg":"none","typ":"JWT"})`, then the
+    // payload named beside each, then an empty signature.
+
+    /// `{"sub":"user-1","email":"person@example.test"}`
+    const HUMAN_JWT: &str = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.\
+        eyJzdWIiOiJ1c2VyLTEiLCJlbWFpbCI6InBlcnNvbkBleGFtcGxlLnRlc3QifQ.";
+    /// `{"sub":"repo:acme/infra","azp":"oidc"}`
+    const CI_JWT: &str = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.\
+        eyJzdWIiOiJyZXBvOmFjbWUvaW5mcmEiLCJhenAiOiJvaWRjIn0.";
+    /// `{"sub":"svc-account","azp":"client-123"}`
+    const BOT_JWT: &str = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.\
+        eyJzdWIiOiJzdmMtYWNjb3VudCIsImF6cCI6ImNsaWVudC0xMjMifQ.";
+
+    /// Only a person's token makes "no organisation yet" out of an empty list
+    /// or a 404. A CI token, a bot token and a bearer that is no JWT at all are
+    /// machines, and keep "pass --org".
+    #[test]
+    fn only_a_persons_token_is_human() {
+        assert!(is_human_token(HUMAN_JWT));
+        assert!(!is_human_token(CI_JWT));
+        assert!(!is_human_token(BOT_JWT));
+        assert!(!is_human_token("an-opaque-bearer"));
+    }
+
+    /// `whoami` and `env --terraform` say "finish signing up in the portal" for
+    /// an empty list and for the 404 of a person the portal never registered,
+    /// in place of an org table with no rows or the raw 404.
+    #[test]
+    fn a_person_in_no_organisation_is_none_yet_either_way() {
+        assert!(matches!(human_orgs(listed(&[])), HumanOrgs::NoneYet));
+        assert!(matches!(human_orgs(not_registered()), HumanOrgs::NoneYet));
+    }
+
+    #[test]
+    fn a_persons_memberships_are_listed() {
+        for slugs in [&["acme"][..], &["acme", "globex"][..]] {
+            match human_orgs(listed(slugs)) {
+                HumanOrgs::Listed(list) => {
+                    let got: Vec<&str> = list.iter().map(|m| m.slug.as_str()).collect();
+                    assert_eq!(got, slugs);
+                }
+                other => panic!("expected the list, got {other:?}"),
+            }
+        }
+    }
+
+    /// A refused token stays an auth failure (`whoami` exits 5 on it), and any
+    /// other failure stays a warning: neither is "no organisation yet".
+    #[test]
+    fn a_refusal_and_a_failure_are_not_no_organisation() {
+        for status in [401, 403] {
+            let answer = refused(status, r#"{"error":"forbidden","message":"no"}"#);
+            assert!(
+                matches!(human_orgs(answer), HumanOrgs::Denied(_)),
+                "{status}"
+            );
+        }
+        let answer = refused(500, r#"{"error":"internal","message":"boom"}"#);
+        assert!(matches!(human_orgs(answer), HumanOrgs::Failed(_)));
+    }
 
     fn vars() -> Vec<(&'static str, &'static str)> {
         vec![

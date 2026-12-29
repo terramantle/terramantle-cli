@@ -183,6 +183,17 @@ pub const BUILD_PROVIDER_VERSION: Op = Op {
     query: &[],
     success: 200,
 };
+/// `DELETE /api/orgs/{orgId}/invitations/{invitationId}`
+///
+/// Tag: Orgs & Members. Success: `200`.
+pub const CANCEL_ORG_INVITATION: Op = Op {
+    id: "cancelOrgInvitation",
+    method: Method::Delete,
+    template: "/api/orgs/{orgId}/invitations/{invitationId}",
+    params: &[("orgId", ParamKind::Segment), ("invitationId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
 /// `POST /api/orgs/{orgId}/billing/cancel`
 ///
 /// Tag: Billing. Success: `200`.
@@ -203,6 +214,17 @@ pub const CHANGE_PLAN: Op = Op {
     template: "/api/orgs/{orgId}/billing/change-plan",
     params: &[("orgId", ParamKind::Segment)],
     query: &[],
+    success: 200,
+};
+/// `GET /api/org-address`
+///
+/// Tag: Orgs & Members. Success: `200`.
+pub const CHECK_ORG_ADDRESS: Op = Op {
+    id: "checkOrgAddress",
+    method: Method::Get,
+    template: "/api/org-address",
+    params: &[],
+    query: &["name"],
     success: 200,
 };
 /// `POST /api/orgs/{orgId}/claim-domain`
@@ -1856,6 +1878,17 @@ pub const LIST_ORG_EVENTS: Op = Op {
     ],
     success: 200,
 };
+/// `GET /api/orgs/{orgId}/invitations`
+///
+/// Tag: Orgs & Members. Success: `200`.
+pub const LIST_ORG_INVITATIONS: Op = Op {
+    id: "listOrgInvitations",
+    method: Method::Get,
+    template: "/api/orgs/{orgId}/invitations",
+    params: &[("orgId", ParamKind::Segment)],
+    query: &[],
+    success: 200,
+};
 /// `GET /api/orgs/{orgId}/members`
 ///
 /// Tag: Orgs & Members. Success: `200`.
@@ -2978,9 +3011,13 @@ pub const ALL: &[&Op] = &[
     #[allow(deprecated)]
     &BUILD_PROVIDER_VERSION,
     #[allow(deprecated)]
+    &CANCEL_ORG_INVITATION,
+    #[allow(deprecated)]
     &CANCEL_SUBSCRIPTION,
     #[allow(deprecated)]
     &CHANGE_PLAN,
+    #[allow(deprecated)]
+    &CHECK_ORG_ADDRESS,
     #[allow(deprecated)]
     &CLAIM_ORG_DOMAIN,
     #[allow(deprecated)]
@@ -3231,6 +3268,8 @@ pub const ALL: &[&Op] = &[
     &LIST_NOTIFICATION_STREAM_SET_ASIDE,
     #[allow(deprecated)]
     &LIST_ORG_EVENTS,
+    #[allow(deprecated)]
+    &LIST_ORG_INVITATIONS,
     #[allow(deprecated)]
     &LIST_ORG_MEMBERS,
     #[allow(deprecated)]

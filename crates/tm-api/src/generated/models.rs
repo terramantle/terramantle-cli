@@ -144,6 +144,74 @@ impl ::std::convert::TryFrom<::std::string::String> for ActorType {
         value.parse()
     }
 }
+///`AddOrgMemberResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct AddOrgMemberResponse {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok: ::std::option::Option<bool>,
+    /**`added`: the person is a member now (or had their role changed). `invited`:
+the address has no account, and an invitation is waiting for them.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub status: ::std::option::Option<AddOrgMemberResponseStatus>,
+}
+/**`added`: the person is a member now (or had their role changed). `invited`:
+the address has no account, and an invitation is waiting for them.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AddOrgMemberResponseStatus {
+    #[serde(rename = "added")]
+    Added,
+    #[serde(rename = "invited")]
+    Invited,
+}
+impl ::std::fmt::Display for AddOrgMemberResponseStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Added => f.write_str("added"),
+            Self::Invited => f.write_str("invited"),
+        }
+    }
+}
+impl ::std::str::FromStr for AddOrgMemberResponseStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "added" => Ok(Self::Added),
+            "invited" => Ok(Self::Invited),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AddOrgMemberResponseStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AddOrgMemberResponseStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "The refs a CI token from a trust entry may **push** from. Each entry is a branch glob\n(`main`, `release/*`) or a tag glob prefixed `tag:` (`tag:v*`); `*` matches one or more\ncharacters within a single path segment and never crosses `/`. At most 32 entries.\n\n`null` means any ref. The API never defaults to it: it is either an explicit choice or the\nstate of an entry created before the rule existed.\n"]
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(transparent)]
@@ -2536,8 +2604,9 @@ pub struct DownloadWindows {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub total: ::std::option::Option<i64>,
 }
-/**Which key wraps the org's data keys. `clientside` means state arrives already encrypted
-by OpenTofu; what Terramantle stores is additionally wrapped under the managed key.
+/**Which key wraps the org's data keys: one Terramantle manages for the org, or one in the
+org's own cloud. State that OpenTofu encrypted before pushing is not a mode; it is
+marked on the version (`client_encryption`, see `pushState`) whatever the mode is.
 */
 #[derive(
     ::serde::Deserialize,
@@ -2558,8 +2627,6 @@ pub enum EncryptionMode {
     ByokAwsKms,
     #[serde(rename = "byok_azure_kv")]
     ByokAzureKv,
-    #[serde(rename = "clientside")]
-    Clientside,
 }
 impl ::std::fmt::Display for EncryptionMode {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -2567,7 +2634,6 @@ impl ::std::fmt::Display for EncryptionMode {
             Self::ManagedVault => f.write_str("managed_vault"),
             Self::ByokAwsKms => f.write_str("byok_aws_kms"),
             Self::ByokAzureKv => f.write_str("byok_azure_kv"),
-            Self::Clientside => f.write_str("clientside"),
         }
     }
 }
@@ -2580,7 +2646,6 @@ impl ::std::str::FromStr for EncryptionMode {
             "managed_vault" => Ok(Self::ManagedVault),
             "byok_aws_kms" => Ok(Self::ByokAwsKms),
             "byok_azure_kv" => Ok(Self::ByokAzureKv),
-            "clientside" => Ok(Self::Clientside),
             _ => Err("invalid value".into()),
         }
     }
@@ -3380,7 +3445,7 @@ impl ::std::convert::TryFrom<::std::string::String> for EventCategory {
         value.parse()
     }
 }
-///Present on decision events only.
+///Present on decision events only. The verdict is the one the event type names. On an override whose outcome is not `ok` it says what was asked for: the request was denied or refused, and nothing was overridden.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct EventDecision {
@@ -7268,6 +7333,12 @@ pub struct ListNotificationStreamSetAsideResponse {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub records: ::std::vec::Vec<NotificationStreamSetAside>,
 }
+///`ListOrgInvitationsResponse`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct ListOrgInvitationsResponse {
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub invitations: ::std::vec::Vec<OrgInvitation>,
+}
 ///`ListOrgMembersResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct ListOrgMembersResponse {
@@ -7845,8 +7916,19 @@ pub struct ModuleScanResultsBody {
     pub error: ::std::option::Option<::std::string::String>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub findings: ::std::vec::Vec<InternalModuleFindingInput>,
+    /**One row per evaluated policy. When this has rows and `policy_state` is absent, the
+report counts as a real verdict: a failing policy that is enforcing for this module
+blocks the version, and a clean sheet unblocks it. With no rows and no `policy_state`
+the policy phase did not finish, so the stored block is left as it was.
+*/
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub policy_results: ::std::option::Option<::std::vec::Vec<ScanPolicyResultInput>>,
+    /**How the policy phase went. Optional, and no scanner sends it yet. When present it wins
+over what `policy_results` implies: only `evaluated` may change whether the version is
+blocked.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy_state: ::std::option::Option<ModuleScanResultsBodyPolicyState>,
     /**Raw markdown, stored as-is apart from two bounds: control characters other than tab and
 newline are dropped, and anything past 256 KiB is cut. The registry API serves it raw,
 so a renderer must sanitise it; the portal does.
@@ -7865,6 +7947,81 @@ so a renderer must sanitise it; the portal does.
     pub usage_example: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub version_id: ::std::option::Option<::std::string::String>,
+}
+/**How the policy phase went. Optional, and no scanner sends it yet. When present it wins
+over what `policy_results` implies: only `evaluated` may change whether the version is
+blocked.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ModuleScanResultsBodyPolicyState {
+    #[serde(rename = "evaluated")]
+    Evaluated,
+    #[serde(rename = "not_configured")]
+    NotConfigured,
+    #[serde(rename = "disabled")]
+    Disabled,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "eval_error")]
+    EvalError,
+    #[serde(rename = "legacy_unknown")]
+    LegacyUnknown,
+}
+impl ::std::fmt::Display for ModuleScanResultsBodyPolicyState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Evaluated => f.write_str("evaluated"),
+            Self::NotConfigured => f.write_str("not_configured"),
+            Self::Disabled => f.write_str("disabled"),
+            Self::Unavailable => f.write_str("unavailable"),
+            Self::EvalError => f.write_str("eval_error"),
+            Self::LegacyUnknown => f.write_str("legacy_unknown"),
+        }
+    }
+}
+impl ::std::str::FromStr for ModuleScanResultsBodyPolicyState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "evaluated" => Ok(Self::Evaluated),
+            "not_configured" => Ok(Self::NotConfigured),
+            "disabled" => Ok(Self::Disabled),
+            "unavailable" => Ok(Self::Unavailable),
+            "eval_error" => Ok(Self::EvalError),
+            "legacy_unknown" => Ok(Self::LegacyUnknown),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ModuleScanResultsBodyPolicyState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for ModuleScanResultsBodyPolicyState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`failed` means the SCAN failed — distinct from a policy block.
 #[derive(
@@ -9774,6 +9931,93 @@ pub struct OpenStateLineageResetResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub open_until: ::std::option::Option<i64>,
 }
+/**Whether a name may be used for a new org, as `POST /api/orgs` would decide it at this
+moment.
+*/
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgAddressCheck {
+    /**The address the name derives, or `''` when it gives none. Present when the address
+cannot be used, too, so the person can see what was refused.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub address: ::std::option::Option<::std::string::String>,
+    ///`true` means a create with this name would be accepted now.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub available: ::std::option::Option<bool>,
+    /**A sentence for the reason, written to be shown beside the name field. Absent when
+`available` is true. For a person: branch on `reason`, never on this.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    /**Absent when `available` is true. `taken`: an org holds the address, a deleted one
+included. `reserved`: the address is one no org may have. `invalid`: the name or the
+address breaks one of the other rules, and `message` says which.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<OrgAddressCheckReason>,
+}
+/**Absent when `available` is true. `taken`: an org holds the address, a deleted one
+included. `reserved`: the address is one no org may have. `invalid`: the name or the
+address breaks one of the other rules, and `message` says which.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum OrgAddressCheckReason {
+    #[serde(rename = "taken")]
+    Taken,
+    #[serde(rename = "invalid")]
+    Invalid,
+    #[serde(rename = "reserved")]
+    Reserved,
+}
+impl ::std::fmt::Display for OrgAddressCheckReason {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Taken => f.write_str("taken"),
+            Self::Invalid => f.write_str("invalid"),
+            Self::Reserved => f.write_str("reserved"),
+        }
+    }
+}
+impl ::std::str::FromStr for OrgAddressCheckReason {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "taken" => Ok(Self::Taken),
+            "invalid" => Ok(Self::Invalid),
+            "reserved" => Ok(Self::Reserved),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for OrgAddressCheckReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for OrgAddressCheckReason {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`OrgApplyPerformance`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct OrgApplyPerformance {
@@ -9894,10 +10138,9 @@ the org has stopped all use of its key. `pending` is not produced by these route
 ///`OrgEncryptionEntitlements`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct OrgEncryptionEntitlements {
+    ///Whether the org's plan includes a key of its own.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub byok: ::std::option::Option<bool>,
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub clientside: ::std::option::Option<bool>,
 }
 ///`OrgEncryptionFederation`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -10896,6 +11139,45 @@ pub struct OrgGraphStats {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub workspaces_without_lock_file: ::std::option::Option<i64>,
 }
+/**An invitation that is waiting: an address invited before it had an account. Not a
+member, and not counted as one anywhere (seats, quota, billing).
+*/
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgInvitation {
+    /**When they were last invited: the first invite, or the latest one that replaced the
+role or sent the invitation again. So it is also when they were last emailed.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_at: ::std::option::Option<Timestamp>,
+    ///The invited address, lower-cased. The person must sign in with it.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub email: ::std::option::Option<::std::string::String>,
+    /**What `DELETE /api/orgs/{orgId}/invitations/{invitationId}` takes. It stays the same
+when a second invite replaces the invitation's role or sends it again.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    /**Who invited them last: whoever made the invitation, or whoever has since changed
+its role or sent it again. `null` when that account no longer exists: the
+invitation still stands.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub invited_by: ::std::option::Option<OrgInvitationInvitedBy>,
+    ///The role they will be given when they sign in.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub role: ::std::option::Option<Role>,
+}
+/**Who invited them last: whoever made the invitation, or whoever has since changed
+its role or sent it again. `null` when that account no longer exists: the
+invitation still stands.
+*/
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct OrgInvitationInvitedBy {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub email: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+}
 ///`OrgMachineToken`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct OrgMachineToken {
@@ -10992,10 +11274,9 @@ event. The auth middleware writes it at most once per five minutes per identity
 seen", and note that a still-valid session or a CLI call counts as activity
 without anyone signing in again.
 
-`null` means never seen — for an invited member that means they have not been
-back since the login that created their user record, because
-`POST /api/orgs/{orgId}/members` can only invite someone who has logged in at
-least once.
+`null` means never seen: an account that exists and has not signed in. Someone
+invited before they had an account is not a member until they sign in, so they are
+in `GET /api/orgs/{orgId}/invitations` and not here.
 
 Informational only: it exists so an owner can tell a live seat from a dormant
 one. No authorization decision reads it, and it is not scoped to this org.
@@ -11067,8 +11348,13 @@ so the portal can show the modal before any call answers `402`.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub plan_lock: ::std::option::Option<PlanLock>,
     pub role: Role,
-    /**URL-safe identity. Accepted anywhere `orgId` appears, and it is the `namespace` segment
-for this org's modules.
+    /**The org's address. Accepted anywhere `orgId` appears, and it is the `namespace` segment
+for this org's modules and the host label of its registry
+(`<slug>.registry.terramantle.dev`). Set when the org is created and never changed.
+
+An org created now has a single DNS label here (see `POST /api/orgs`). Do not validate
+it against those rules: older orgs hold values that break them (a `-org` or `-2`
+suffix, or the org's own UUID), and they are still the org's address.
 */
     pub slug: ::std::string::String,
     /**A Solo org whose Dodo subscription ended (as against one that never had one),
@@ -13788,7 +14074,7 @@ for PlatformAuditTenantEventCategory {
         value.parse()
     }
 }
-///Present on decision events only.
+///Present on decision events only. The verdict is the one the event type names. On an override whose outcome is not `ok` it says what was asked for: the request was denied or refused, and nothing was overridden.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PlatformAuditTenantEventDecision {
@@ -17402,7 +17688,12 @@ for PlatformFleetSummaryProviderJobs24hItemSource {
         value.parse()
     }
 }
-///Module/state/plan scan attempts ENQUEUED in the window. Providers are not in scan_attempts.
+/**Module/state/plan scan attempts ENQUEUED in the window. Providers are not in scan_attempts.
+
+One attempt per scan asked for. `not_queued` means the queue refused it, `abandoned` that
+no report arrived within 90 minutes (a late report still replaces it), and `coalesced`
+that another scan of the same version was already outstanding and answered both.
+*/
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct PlatformFleetSummaryScanAttempts24h {
     ///Failed, abandoned and not_queued attempts by `error_class` (top 50). A null class is an attempt that failed without one.
@@ -18112,8 +18403,6 @@ pub struct PlatformInboundSignup {
 ///`PlatformInboundSignupOrgsItem`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct PlatformInboundSignupOrgsItem {
-    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
-    pub auto_created: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub deleted_at: ::std::option::Option<i64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -25703,6 +25992,14 @@ for RefreshProviderVcsStatsResponse {
 pub struct RegisterCurrentUserResponse {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub is_new_user: ::std::option::Option<bool>,
+    /**The orgs **this call** added the person to, invitations first. Always an
+array, and empty for nearly every call: it is not the list of the person's
+orgs (`GET /api/orgs` is), and a second call after a join reports nothing.
+An org the person creates is never listed: this call creates none, and one
+made with `POST /api/orgs` is theirs, not one they joined.
+*/
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub joined: ::std::vec::Vec<SignInJoin>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub user: ::std::option::Option<User>,
 }
@@ -26254,6 +26551,88 @@ for SetWorkspacePlanPolicyConfigResponseEffectiveApproverMinRole {
         value.parse()
     }
 }
+///An org a sign-in added the person to, and how.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct SignInJoin {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub org: ::std::option::Option<SignInJoinOrg>,
+    ///The role they were given. A domain join always gives `reader`.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub role: ::std::option::Option<Role>,
+    /**`invite`: an invitation for their address was waiting. `domain`: the org claims
+their email domain.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub via: ::std::option::Option<SignInJoinVia>,
+}
+///`SignInJoinOrg`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+pub struct SignInJoinOrg {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    ///The org's address, for linking to it.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub slug: ::std::option::Option<::std::string::String>,
+}
+/**`invite`: an invitation for their address was waiting. `domain`: the org claims
+their email domain.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SignInJoinVia {
+    #[serde(rename = "invite")]
+    Invite,
+    #[serde(rename = "domain")]
+    Domain,
+}
+impl ::std::fmt::Display for SignInJoinVia {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Invite => f.write_str("invite"),
+            Self::Domain => f.write_str("domain"),
+        }
+    }
+}
+impl ::std::str::FromStr for SignInJoinVia {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "invite" => Ok(Self::Invite),
+            "domain" => Ok(Self::Domain),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SignInJoinVia {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SignInJoinVia {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`StartPaymentMethodUpdateResponse`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 pub struct StartPaymentMethodUpdateResponse {
@@ -26591,9 +26970,18 @@ pub struct StateScanResultsBody {
     pub internal_resource_count: ::std::option::Option<i64>,
     /**A failing **enforcing** verdict sets the workspace block that the next apply's `LOCK` is
 refused on. Stored whether or not policies are enabled, so re-enabling re-blocks.
+
+When this has rows and `policy_state` is absent, the report counts as a real verdict and
+the workspace block is worked out again, in either direction. With no rows and no
+`policy_state` the policy phase did not finish, so the block is left as it was.
 */
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub policy_results: ::std::option::Option<::std::vec::Vec<ScanPolicyResultInput>>,
+    /**How the policy phase went. Optional, and no scanner sends it yet. When present it wins
+over what `policy_results` implies: only `evaluated` may set or clear the block.
+*/
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub policy_state: ::std::option::Option<StateScanResultsBodyPolicyState>,
     /**The providers backing this state's **managed** resources, parsed from each resource's
 provider address. Feeds provider discovery, so each one becomes a discovered artefact
 for the org and gets scanned.
@@ -26620,6 +27008,79 @@ columns untouched — which is also how pre-classification versions get backfill
     pub status: ::std::option::Option<StateScanResultsBodyStatus>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub version_id: ::std::option::Option<::std::string::String>,
+}
+/**How the policy phase went. Optional, and no scanner sends it yet. When present it wins
+over what `policy_results` implies: only `evaluated` may set or clear the block.
+*/
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum StateScanResultsBodyPolicyState {
+    #[serde(rename = "evaluated")]
+    Evaluated,
+    #[serde(rename = "not_configured")]
+    NotConfigured,
+    #[serde(rename = "disabled")]
+    Disabled,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+    #[serde(rename = "eval_error")]
+    EvalError,
+    #[serde(rename = "legacy_unknown")]
+    LegacyUnknown,
+}
+impl ::std::fmt::Display for StateScanResultsBodyPolicyState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Evaluated => f.write_str("evaluated"),
+            Self::NotConfigured => f.write_str("not_configured"),
+            Self::Disabled => f.write_str("disabled"),
+            Self::Unavailable => f.write_str("unavailable"),
+            Self::EvalError => f.write_str("eval_error"),
+            Self::LegacyUnknown => f.write_str("legacy_unknown"),
+        }
+    }
+}
+impl ::std::str::FromStr for StateScanResultsBodyPolicyState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "evaluated" => Ok(Self::Evaluated),
+            "not_configured" => Ok(Self::NotConfigured),
+            "disabled" => Ok(Self::Disabled),
+            "unavailable" => Ok(Self::Unavailable),
+            "eval_error" => Ok(Self::EvalError),
+            "legacy_unknown" => Ok(Self::LegacyUnknown),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for StateScanResultsBodyPolicyState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for StateScanResultsBodyPolicyState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`StateScanResultsBodyStatus`
 #[derive(

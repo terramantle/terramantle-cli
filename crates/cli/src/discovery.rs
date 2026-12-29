@@ -126,58 +126,164 @@ pub fn summary_rows(providers: &[ProviderArtefactSummary]) -> Vec<ProviderRow> {
 
 // ── org resolution (rubric 6) ──────────────────────────────────────────────────
 
+/// A signed-in client, and what the org lookup needs to know about who it is.
+///
+/// Whether the token is a person's decides what an empty org list (or a 404
+/// from it) means, and the deployment's API URL is how the message for a person
+/// in no organisation finds the portal to send them to.
+pub struct Session {
+    /// Built once, with its refresh hook; never clone it (a clone drops the hook).
+    pub client: Client,
+    /// The bearer is a person's, by [`auth::is_human_token`].
+    pub human: bool,
+    /// The deployment the bearer was resolved for.
+    pub api_url: String,
+}
+
+/// Resolve the bearer and build the session's client. The same steps as
+/// `tm_auth::client` (resolve the token, then fit the refresh hook), kept apart
+/// so the token's type is read before the token is handed to the client.
+fn session(cli: &Cli) -> Result<Session, Box<dyn std::error::Error>> {
+    let ctx = auth::auth_context(cli)?;
+    let token = tm_auth::resolve_token(&ctx)?;
+    let human = auth::is_human_token(&token);
+    let client = tm_auth::client_with_token(&ctx, token);
+    Ok(Session {
+        client,
+        human,
+        api_url: ctx.api_url,
+    })
+}
+
+/// What `GET /api/orgs` answered, read for the kind of token that asked.
+///
+/// Every place that turns the membership list into an org (`client_and_org`,
+/// the `init` wizard) goes through this, so they cannot disagree about who is
+/// "in no organisation yet" and who simply has to pass `--org`.
+#[derive(Debug)]
+pub enum OrgLookup {
+    /// Exactly one membership: the org to use without asking.
+    Sole(String),
+    /// More than one membership: somebody has to choose.
+    Several(Vec<OrgMembership>),
+    /// A person who is signed in and is in no organisation. See [`no_org_yet`].
+    NoneYet,
+    /// The list is not there to read for this token: a 401 or 403 for anyone,
+    /// and for a CI or bot token a 404 or an empty list. The answer is `--org`.
+    Unlisted,
+    /// A real failure (5xx, transport): surfaced, never read as "no org".
+    Failed(tm_api::ApiError),
+}
+
+/// Whether this answer from `GET /api/orgs` means "a person in no organisation".
+///
+/// Two answers do, and only for a person's token:
+///
+/// * an empty list: they have an account and belong to nothing, which is where
+///   everybody starts now that a first sign-in no longer makes an organisation;
+/// * a 404: they have no account row at all. Only the portal registers a person
+///   (the CLI never calls `POST /api/auth/me`), so this is someone whose first
+///   contact was `terramantle auth login`.
+///
+/// The portal fixes both, so both get the same instruction. A person is told
+/// from a machine by the token's type and never by the wording of the server's
+/// message: a CI or bot token has no org list, and its 404 keeps meaning
+/// "pass --org". A 401 or 403 is not this case for anyone.
+pub fn no_org_yet(listed: &Result<Vec<OrgMembership>, tm_api::ApiError>, human: bool) -> bool {
+    human
+        && match listed {
+            Ok(memberships) => memberships.is_empty(),
+            Err(e) => e.status() == Some(404),
+        }
+}
+
+/// Read the answer from `GET /api/orgs`. Pure, so every case is unit-tested
+/// without a server.
+pub fn org_lookup(listed: Result<Vec<OrgMembership>, tm_api::ApiError>, human: bool) -> OrgLookup {
+    if no_org_yet(&listed, human) {
+        return OrgLookup::NoneYet;
+    }
+    match listed {
+        Ok(mut memberships) if memberships.len() == 1 => {
+            OrgLookup::Sole(memberships.remove(0).slug)
+        }
+        Ok(memberships) if memberships.is_empty() => OrgLookup::Unlisted,
+        Ok(memberships) => OrgLookup::Several(memberships),
+        // CI OIDC/bot tokens have no org endpoint (401/403/404) — require --org.
+        Err(e) if matches!(e.status(), Some(401) | Some(403) | Some(404)) => OrgLookup::Unlisted,
+        // Anything else (5xx, transport) is a real API failure — surface it
+        // rather than masking it as "no org configured".
+        Err(e) => OrgLookup::Failed(e),
+    }
+}
+
+/// Turn a lookup into the org, or the error that says what to do instead.
+///
+/// `pick` is the picker for several memberships (`None` from it means "nobody
+/// to ask"), and `no_org_yet` builds the error for a person in no organisation.
+/// Both are passed in so the outcome of every lookup is tested without a
+/// terminal or a network.
+fn org_from_lookup(
+    lookup: OrgLookup,
+    pick: impl FnOnce(&[OrgMembership]) -> Result<Option<String>, Box<dyn std::error::Error>>,
+    no_org_yet: impl FnOnce() -> NoOrgYet,
+) -> Result<String, Box<dyn std::error::Error>> {
+    match lookup {
+        OrgLookup::Sole(org) => {
+            eprintln!("using org '{org}' (sole membership)");
+            Ok(org)
+        }
+        // Multiple memberships: offer an fzf-style picker on a TTY; otherwise
+        // (CI/piped) stay deterministic and require --org.
+        OrgLookup::Several(memberships) => match pick(&memberships)? {
+            Some(org) => {
+                eprintln!("using org '{org}'");
+                Ok(org)
+            }
+            None => Err(Box::new(AmbiguousOrg)),
+        },
+        OrgLookup::NoneYet => Err(Box::new(no_org_yet())),
+        OrgLookup::Unlisted => Err(Box::new(MissingOrg)),
+        OrgLookup::Failed(e) => Err(Box::new(e)),
+    }
+}
+
 /// Resolve the effective org for a discovery command: the §4 precedence
 /// (flag > env > context), and for **human** tokens a single-membership
 /// auto-default. On a missing org this returns a clear error → exit 6/2 handled
-/// by the caller; here we surface a `ConfigError::MissingOrg`-style message.
+/// by the caller; here we surface a `ConfigError::MissingOrg`-style message, or
+/// [`NoOrgYet`] for a person who has no organisation to name.
 ///
 /// Returns `(client, org)` so the client (built once, with its refresh hook) is
 /// reused for every call the command makes.
 pub fn resolve_client_and_org(cli: &Cli) -> Result<(Client, String), Box<dyn std::error::Error>> {
-    let ctx = auth::auth_context(cli)?;
-    let client = auth::api_client(&ctx)?;
+    let session = session(cli)?;
 
     // Config-side precedence first (flag > env > context).
     if let Some(org) = auth::config_org(cli)? {
-        return Ok((client, org));
+        return Ok((session.client, org));
     }
 
     // No explicit org: for human tokens, default to the sole membership.
-    match client.orgs_list() {
-        Ok(memberships) if memberships.len() == 1 => {
-            let org = memberships[0].slug.clone();
-            eprintln!("using org '{org}' (sole membership)");
-            Ok((client, org))
-        }
-        Ok(memberships) if memberships.is_empty() => Err(Box::new(MissingOrg)),
-        // Multiple memberships: offer an fzf-style picker on a TTY; otherwise
-        // (CI/piped) stay deterministic and require --org.
-        Ok(memberships) => match prompt_org(&memberships)? {
-            Some(org) => {
-                eprintln!("using org '{org}'");
-                Ok((client, org))
-            }
-            None => Err(Box::new(AmbiguousOrg)),
-        },
-        // CI OIDC/bot tokens have no org endpoint (401/403/404) — require --org.
-        Err(e) if matches!(e.status(), Some(401) | Some(403) | Some(404)) => {
-            Err(Box::new(MissingOrg))
-        }
-        // Anything else (5xx, transport) is a real API failure — surface it
-        // rather than masking it as "no org configured".
-        Err(e) => Err(Box::new(e)),
-    }
+    let lookup = org_lookup(session.client.orgs_list(), session.human);
+    let org = org_from_lookup(lookup, prompt_org, || NoOrgYet::for_api(&session.api_url))?;
+    Ok((session.client, org))
 }
 
-/// An authenticated client for the `init` wizard, or `None`.
+/// A signed-in session for the `init` wizard, or `None`.
 ///
 /// Unlike every other caller, `init` must work for an unauthenticated user: the
 /// scaffold itself needs no network, and only the org picker and the VCS-trust
 /// offer do. So a missing token is not an error here — it just means those two
 /// steps fall back to flags and printed instructions.
+pub fn session_for_wizard(cli: &Cli) -> Option<Session> {
+    session(cli).ok()
+}
+
+/// An authenticated client, or `None`, for a check that is skipped when nobody
+/// is signed in (`doctor`).
 pub fn client_for_wizard(cli: &Cli) -> Option<Client> {
-    let ctx = auth::auth_context(cli).ok()?;
-    auth::api_client(&ctx).ok()
+    session_for_wizard(cli).map(|s| s.client)
 }
 
 /// Resolve `(client, org)` or print the error and return the mapped exit code:
@@ -186,14 +292,20 @@ pub fn client_for_wizard(cli: &Cli) -> Option<Client> {
 pub fn client_and_org(cli: &Cli) -> Result<(Client, String), i32> {
     resolve_client_and_org(cli).map_err(|e| {
         eprintln!("error: {e}");
-        if let Some(auth) = e.downcast_ref::<tm_auth::AuthError>() {
-            return auth.exit_code();
-        }
-        if let Some(api) = e.downcast_ref::<tm_api::ApiError>() {
-            return api.exit_code();
-        }
-        EXIT_MISSING_ORG
+        org_error_exit_code(e.as_ref())
     })
+}
+
+/// The exit code for a failed org resolution: auth failures → 5, API failures →
+/// their §9 code, and every way of having no org to use → [`EXIT_MISSING_ORG`].
+fn org_error_exit_code(e: &(dyn std::error::Error + 'static)) -> i32 {
+    if let Some(auth) = e.downcast_ref::<tm_auth::AuthError>() {
+        return auth.exit_code();
+    }
+    if let Some(api) = e.downcast_ref::<tm_api::ApiError>() {
+        return api.exit_code();
+    }
+    EXIT_MISSING_ORG
 }
 
 /// Interactive org picker for the multi-membership case — a fuzzy, type-to-filter
@@ -234,8 +346,61 @@ impl std::fmt::Display for AmbiguousOrg {
 }
 impl std::error::Error for AmbiguousOrg {}
 
+/// A person who is signed in and is in no organisation: [`no_org_yet`].
+///
+/// "Set --org" is no help to them, because they have no org to name. What
+/// helps is the portal, which registers them and then either lets them into an
+/// organisation (one that invited them, or that owns their email domain) or has
+/// them name their own. So the message says that, with the portal's address.
+///
+/// One wording for every command: `client_and_org`, `init` (which carries the
+/// rendered text in `ScaffoldError::NoOrgYet`), `auth whoami` and
+/// `auth env --terraform`.
+#[derive(Debug)]
+pub struct NoOrgYet {
+    portal_url: String,
+}
+
+impl NoOrgYet {
+    /// For the deployment at `api_url`, naming the portal `terramantle console`
+    /// would open: `TERRAMANTLE_PORTAL_URL`, else the deployment's own
+    /// `portal_url`, else the default.
+    pub fn for_api(api_url: &str) -> Self {
+        Self {
+            portal_url: crate::console::portal_origin(None, api_url),
+        }
+    }
+
+    /// With the portal given, so a test needs no discovery.
+    #[cfg(test)]
+    pub fn at(portal_url: &str) -> Self {
+        Self {
+            portal_url: portal_url.to_string(),
+        }
+    }
+}
+
+impl std::fmt::Display for NoOrgYet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "you are not in an organisation yet.\n  \
+             Open the portal to finish signing up: {portal}\n  \
+             (`terramantle console` opens it). There you create your organisation, or are let\n  \
+             into one that invited you or that owns your email domain.\n  \
+             Then run this command again.",
+            portal = self.portal_url
+        )
+    }
+}
+impl std::error::Error for NoOrgYet {}
+
 /// The exit code for an org-resolution failure (§9: missing config → usage-ish;
 /// we use 6 "not found" only for real 404s, so a missing org is exit 2).
+///
+/// A person in no organisation ([`NoOrgYet`]) exits with this too. That case
+/// already exited 2 under the old "no org configured" message, and nothing about
+/// it is new except the words, so a script that keyed on 2 still sees 2.
 pub const EXIT_MISSING_ORG: i32 = 2;
 
 // ── dispatch ───────────────────────────────────────────────────────────────────
@@ -831,9 +996,223 @@ fn split_three(s: &str) -> Result<(String, String, String), String> {
     ))
 }
 
+/// What `GET /api/orgs` answers, for the tests of everything that reads it
+/// (here, the `init` wizard, `auth`). Built the way a real response arrives:
+/// the list through serde, an error through the constructor `tm-api` keeps
+/// public so a caller can test its handling of a documented shape without a
+/// server.
+#[cfg(test)]
+pub(crate) mod testing {
+    use tm_api::{ApiError, OrgMembership};
+
+    /// The portal the messages under test name.
+    pub const PORTAL: &str = "https://portal.example.test";
+
+    /// The whole message, as a person reads it after `error: ` or `note: `.
+    pub const NO_ORG_YET: &str = "you are not in an organisation yet.
+  Open the portal to finish signing up: https://portal.example.test
+  (`terramantle console` opens it). There you create your organisation, or are let
+  into one that invited you or that owns your email domain.
+  Then run this command again.";
+
+    /// What `Client::orgs_list` returns.
+    pub type Listing = Result<Vec<OrgMembership>, ApiError>;
+
+    /// A successful listing with these org slugs.
+    pub fn listed(slugs: &[&str]) -> Listing {
+        Ok(slugs
+            .iter()
+            .map(|slug| {
+                serde_json::from_value(serde_json::json!({
+                    "id": format!("t-{slug}"), "name": slug, "slug": slug, "role": "owner",
+                }))
+                .expect("membership parses")
+            })
+            .collect())
+    }
+
+    /// A refusal with this status and JSON body.
+    pub fn refused(status: u16, body: &str) -> Listing {
+        Err(ApiError::from_status_with_refusal(
+            status,
+            "https://registry.example.test/api/orgs".to_string(),
+            body.to_string(),
+            None,
+        ))
+    }
+
+    /// What the Worker answers a token whose person has no account row: the
+    /// portal has never registered them.
+    pub fn not_registered() -> Listing {
+        refused(
+            404,
+            r#"{"error":"not_found","message":"User not registered"}"#,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::testing::{listed, not_registered, refused, NO_ORG_YET, PORTAL};
     use super::*;
+
+    // ── org resolution: who is told what when there is no org to use ──────────
+
+    const HUMAN: bool = true;
+    const MACHINE: bool = false;
+
+    /// Resolve an answer the way `client_and_org` does, with a picker that
+    /// stands for "no terminal to ask on", and give back what the person sees:
+    /// the org, or the error's text and the exit code it maps to.
+    fn resolve(
+        listed: Result<Vec<OrgMembership>, tm_api::ApiError>,
+        human: bool,
+    ) -> Result<String, (String, i32)> {
+        org_from_lookup(
+            org_lookup(listed, human),
+            |_| Ok(None),
+            || NoOrgYet::at(PORTAL),
+        )
+        .map_err(|e| (e.to_string(), org_error_exit_code(e.as_ref())))
+    }
+
+    const SET_ORG: &str = "no org configured; set --org, TERRAMANTLE_ORG, or select a context";
+
+    /// Where everybody starts now: signed in, registered, and in nothing. They
+    /// have no org to pass, so "set --org" was a dead end; the exit code is the
+    /// one this case always had.
+    #[test]
+    fn a_person_with_an_empty_list_is_sent_to_the_portal() {
+        assert!(matches!(org_lookup(listed(&[]), HUMAN), OrgLookup::NoneYet));
+        assert_eq!(
+            resolve(listed(&[]), HUMAN),
+            Err((NO_ORG_YET.to_string(), EXIT_MISSING_ORG))
+        );
+    }
+
+    /// Someone whose first contact was `auth login`: the CLI never registers a
+    /// person, so the list is a 404. The portal fixes that as well, so it is
+    /// the same instruction and the same exit code.
+    #[test]
+    fn a_person_the_portal_never_registered_gets_the_same_instruction() {
+        assert!(matches!(
+            org_lookup(not_registered(), HUMAN),
+            OrgLookup::NoneYet
+        ));
+        assert_eq!(
+            resolve(not_registered(), HUMAN),
+            Err((NO_ORG_YET.to_string(), EXIT_MISSING_ORG))
+        );
+    }
+
+    /// It is the token's type and the status that decide, never the server's
+    /// wording: the same 404 with other words, another code, or no JSON at all
+    /// reads the same way for a person.
+    #[test]
+    fn the_servers_wording_does_not_decide_it() {
+        for body in [
+            r#"{"error":"not_found","message":"No such user"}"#,
+            r#"{"error":"user_not_registered","message":"Finish signing up in the portal"}"#,
+            "",
+        ] {
+            assert!(
+                matches!(org_lookup(refused(404, body), HUMAN), OrgLookup::NoneYet),
+                "{body}"
+            );
+        }
+    }
+
+    /// A CI or bot token has no org list at all, so its 404 (and an empty list)
+    /// keeps meaning what it always meant: pass --org. Telling a pipeline to
+    /// open the portal would be wrong.
+    #[test]
+    fn a_machine_tokens_404_still_asks_for_an_org() {
+        assert_eq!(
+            resolve(not_registered(), MACHINE),
+            Err((SET_ORG.to_string(), EXIT_MISSING_ORG))
+        );
+        assert_eq!(
+            resolve(listed(&[]), MACHINE),
+            Err((SET_ORG.to_string(), EXIT_MISSING_ORG))
+        );
+    }
+
+    /// A refused token is not a person without an organisation, whoever holds
+    /// it: 401 and 403 keep the old message for a person and a machine alike.
+    #[test]
+    fn a_refused_token_is_not_told_to_sign_up() {
+        for status in [401, 403] {
+            for human in [HUMAN, MACHINE] {
+                assert_eq!(
+                    resolve(
+                        refused(status, r#"{"error":"forbidden","message":"no"}"#),
+                        human
+                    ),
+                    Err((SET_ORG.to_string(), EXIT_MISSING_ORG)),
+                    "{status} human={human}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_person_in_one_organisation_uses_it() {
+        assert_eq!(resolve(listed(&["acme"]), HUMAN), Ok("acme".to_string()));
+    }
+
+    /// Several memberships: the picker is offered every one of them, its choice
+    /// is used, and with nobody to ask the answer is still "pass --org".
+    #[test]
+    fn a_person_in_several_organisations_has_to_choose() {
+        assert_eq!(
+            resolve(listed(&["acme", "globex"]), HUMAN),
+            Err((
+                "multiple org memberships; pass --org to choose one".to_string(),
+                EXIT_MISSING_ORG
+            ))
+        );
+
+        let chosen = org_from_lookup(
+            org_lookup(listed(&["acme", "globex"]), HUMAN),
+            |offered| {
+                let slugs: Vec<&str> = offered.iter().map(|m| m.slug.as_str()).collect();
+                assert_eq!(slugs, ["acme", "globex"]);
+                Ok(Some("globex".to_string()))
+            },
+            || NoOrgYet::at(PORTAL),
+        )
+        .expect("the picker's choice is the org");
+        assert_eq!(chosen, "globex");
+    }
+
+    /// A broken registry is not "no organisation": the failure is reported as
+    /// itself, with its own exit code, for a person and a machine alike.
+    #[test]
+    fn a_server_failure_is_reported_as_itself() {
+        for human in [HUMAN, MACHINE] {
+            let (message, code) = resolve(
+                refused(500, r#"{"error":"internal","message":"boom"}"#),
+                human,
+            )
+            .expect_err("a 500 resolves no org");
+            assert!(message.starts_with("HTTP 500 from "), "{message}");
+            assert_eq!(code, 1);
+        }
+    }
+
+    /// With discovery unreachable the message still names a portal: the default,
+    /// which is what `terramantle console` would open in the same situation.
+    #[test]
+    fn the_portal_falls_back_to_the_default_when_discovery_is_unreachable() {
+        let message = NoOrgYet::for_api("http://127.0.0.1:1").to_string();
+        assert!(
+            message.contains(&format!(
+                "finish signing up: {}\n",
+                tm_config::DEFAULT_PORTAL_URL
+            )),
+            "{message}"
+        );
+    }
 
     // ── verdict_from_scan: the posture path's verdict source ──────────────────
 

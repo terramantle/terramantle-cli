@@ -6,6 +6,10 @@
 //! "pass --org, set TERRAMANTLE_ORG, or select a context" and stopped. Both are
 //! answerable questions, so the wizard asks them.
 //!
+//! One answer it cannot ask for: a person who is in no organisation has none to
+//! name. They are sent to the portal to finish signing up, in the words every
+//! other command uses ([`crate::discovery::NoOrgYet`]).
+//!
 //! Three rules hold throughout:
 //!
 //! * **A flag always wins.** Every step checks its flag first and only prompts
@@ -19,13 +23,13 @@
 
 use std::io::IsTerminal;
 
-use tm_api::Client;
 use tm_scaffold::{
     vcs, Artefact, ChangeBase, CiAuth, CiConfig, Discovery, Manifest, ScaffoldError, Structure,
     Terramate, VcsProvider,
 };
 
 use crate::cli::{Cli, InitArgs};
+use crate::discovery::{org_lookup, NoOrgYet, OrgLookup, Session};
 
 /// Whether the wizard may ask anything at all.
 ///
@@ -140,36 +144,58 @@ pub fn ensure_git_repo(root: &std::path::Path, args: &InitArgs) -> Result<(), Sc
 }
 
 /// Step 2 — the org. Config precedence first; then, for a human token, the
-/// membership list. Reuses the same listing the rest of the CLI resolves orgs
-/// from, so the wizard cannot offer an org that other commands would reject.
+/// membership list. Reuses the same listing, read the same way
+/// ([`org_lookup`]), as the rest of the CLI resolves orgs from, so the wizard
+/// cannot offer an org that other commands would reject.
 pub fn resolve_org<'a>(
     configured: Option<String>,
-    client: &mut dyn FnMut() -> Option<&'a Client>,
+    session: &mut dyn FnMut() -> Option<&'a Session>,
     args: &InitArgs,
 ) -> Result<String, ScaffoldError> {
     // Config precedence first, so a configured org never triggers a network call.
     if let Some(org) = configured {
         return Ok(org);
     }
-    let Some(client) = client() else {
+    let Some(session) = session() else {
         return Err(ScaffoldError::MissingOrg);
     };
-    let memberships = client.orgs_list().map_err(|_| ScaffoldError::MissingOrg)?;
-    match memberships.len() {
-        0 => Err(ScaffoldError::MissingOrg),
-        1 => {
-            let org = memberships[0].slug.clone();
+    org_from_lookup(
+        org_lookup(session.client.orgs_list(), session.human),
+        interactive(args),
+        || NoOrgYet::for_api(&session.api_url).to_string(),
+        |options| select("Which org owns this repo?", options, None),
+    )
+}
+
+/// What the wizard does with each answer from the membership list.
+///
+/// The picker and the portal lookup are passed in, so every answer is tested
+/// without a terminal or a network.
+fn org_from_lookup(
+    lookup: OrgLookup,
+    interactive: bool,
+    no_org_yet: impl FnOnce() -> String,
+    pick: impl FnOnce(Vec<String>) -> Result<Answer<String>, ScaffoldError>,
+) -> Result<String, ScaffoldError> {
+    match lookup {
+        OrgLookup::Sole(org) => {
             eprintln!("  · org '{org}' (your only membership)");
             Ok(org)
         }
-        _ if !interactive(args) => Err(ScaffoldError::MissingOrg),
-        _ => {
+        // A person with no organisation to name: `--org` cannot help, the
+        // portal can.
+        OrgLookup::NoneYet => Err(ScaffoldError::NoOrgYet(no_org_yet())),
+        OrgLookup::Several(_) if !interactive => Err(ScaffoldError::MissingOrg),
+        OrgLookup::Several(memberships) => {
             let options: Vec<String> = memberships.into_iter().map(|m| m.slug).collect();
-            match select("Which org owns this repo?", options, None)? {
+            match pick(options)? {
                 Answer::Got(v) => Ok(v),
                 Answer::Cancelled => Err(ScaffoldError::Cancelled),
             }
         }
+        // No list to read (a CI or bot token), or the listing failed: `init` has
+        // always asked for --org here rather than report the failure.
+        OrgLookup::Unlisted | OrgLookup::Failed(_) => Err(ScaffoldError::MissingOrg),
     }
 }
 
@@ -558,10 +584,10 @@ pub fn build<'a>(
     root: &std::path::Path,
     configured_org: Option<String>,
     api_url: String,
-    client: &mut dyn FnMut() -> Option<&'a Client>,
+    session: &mut dyn FnMut() -> Option<&'a Session>,
 ) -> Result<Manifest, ScaffoldError> {
     let _ = cli;
-    let org = resolve_org(configured_org, client, args)?;
+    let org = resolve_org(configured_org, session, args)?;
     let artefact = resolve_artefact(root, args)?;
     let structure = resolve_structure(root, artefact, args)?;
     let vcs_choice = resolve_vcs(root, args)?;
@@ -589,6 +615,92 @@ pub fn build<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::discovery::testing::{listed, not_registered, refused, Listing, NO_ORG_YET, PORTAL};
+
+    /// What `init`'s org step does with an answer from the membership list. The
+    /// picker fails the test if it is reached: none of these may ask.
+    fn org_step(lookup: OrgLookup, interactive: bool) -> Result<String, ScaffoldError> {
+        org_from_lookup(
+            lookup,
+            interactive,
+            || NoOrgYet::at(PORTAL).to_string(),
+            |_| panic!("the picker must not be shown"),
+        )
+    }
+
+    const PASS_ORG: &str = "no org resolved; pass --org, set TERRAMANTLE_ORG, or select a context";
+
+    /// A person in no organisation has no --org to pass. `init` sends them to
+    /// the portal in the words every other command uses, whether the list came
+    /// back empty or they were never registered, on a terminal or not.
+    #[test]
+    fn a_person_in_no_organisation_is_sent_to_the_portal() {
+        let answers: [fn() -> Listing; 2] = [|| listed(&[]), not_registered];
+        for answer in answers {
+            for interactive in [true, false] {
+                let err = org_step(org_lookup(answer(), true), interactive)
+                    .expect_err("no org to scaffold for");
+                assert!(matches!(err, ScaffoldError::NoOrgYet(_)), "{err:?}");
+                assert_eq!(err.to_string(), NO_ORG_YET);
+            }
+        }
+    }
+
+    /// A CI or bot token has no list to read. Its 404 and its empty list keep
+    /// the old answer, as does a listing that failed outright.
+    #[test]
+    fn a_machine_token_is_still_asked_for_an_org() {
+        for answer in [
+            not_registered(),
+            listed(&[]),
+            refused(500, r#"{"error":"internal","message":"boom"}"#),
+        ] {
+            let err = org_step(org_lookup(answer, false), false).expect_err("no org");
+            assert!(matches!(err, ScaffoldError::MissingOrg), "{err:?}");
+            assert_eq!(err.to_string(), PASS_ORG);
+        }
+    }
+
+    /// A person whose token was refused is not a person without an organisation.
+    #[test]
+    fn a_refused_person_is_still_asked_for_an_org() {
+        let answer = refused(403, r#"{"error":"forbidden","message":"no"}"#);
+        let err = org_step(org_lookup(answer, true), true).expect_err("no org");
+        assert!(matches!(err, ScaffoldError::MissingOrg), "{err:?}");
+    }
+
+    #[test]
+    fn a_person_in_one_organisation_gets_it_without_being_asked() {
+        let org = org_step(org_lookup(listed(&["acme"]), true), true).unwrap();
+        assert_eq!(org, "acme");
+    }
+
+    /// Several memberships: asked on a terminal, and told to pass --org where
+    /// there is nobody to ask. A dismissed picker is a cancel, not an error.
+    #[test]
+    fn a_person_in_several_organisations_is_asked_which() {
+        let several = || org_lookup(listed(&["acme", "globex"]), true);
+
+        let err = org_step(several(), false).expect_err("nobody to ask");
+        assert!(matches!(err, ScaffoldError::MissingOrg), "{err:?}");
+
+        let pick = |answer: Answer<String>| {
+            org_from_lookup(
+                several(),
+                true,
+                || unreachable!("they are in an organisation"),
+                |options| {
+                    assert_eq!(options, ["acme", "globex"]);
+                    Ok(answer)
+                },
+            )
+        };
+        assert_eq!(pick(Answer::Got("globex".into())).unwrap(), "globex");
+        assert!(matches!(
+            pick(Answer::Cancelled),
+            Err(ScaffoldError::Cancelled)
+        ));
+    }
 
     #[test]
     fn self_managed_gitlab_is_detected_from_any_remote_form() {

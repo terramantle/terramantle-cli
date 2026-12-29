@@ -2989,7 +2989,7 @@
               "interaction",
               "source"
             ],
-            "description": "Present on decision events only.",
+            "description": "Present on decision events only. The verdict is the one the event type names. On an override whose outcome is not `ok` it says what was asked for: the request was denied or refused, and nothing was overridden.",
             "properties": {
               "verdict": {
                 "type": "string",
@@ -4060,7 +4060,24 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "One row per evaluated policy. When this has rows and `policy_state` is absent, the\nreport counts as a real verdict: a failing policy that is enforcing for this module\nblocks the version, and a clean sheet unblocks it. With no rows and no `policy_state`\nthe policy phase did not finish, so the stored block is left as it was.\n"
+          },
+          "policy_state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "evaluated",
+              "not_configured",
+              "disabled",
+              "unavailable",
+              "eval_error",
+              "legacy_unknown",
+              null
+            ],
+            "description": "How the policy phase went. Optional, and no scanner sends it yet. When present it wins\nover what `policy_results` implies: only `evaluated` may change whether the version is\nblocked.\n"
           },
           "dependencies": {
             "oneOf": [
@@ -4130,7 +4147,23 @@
                 "type": "null"
               }
             ],
-            "description": "A failing **enforcing** verdict sets the workspace block that the next apply's `LOCK` is\nrefused on. Stored whether or not policies are enabled, so re-enabling re-blocks.\n"
+            "description": "A failing **enforcing** verdict sets the workspace block that the next apply's `LOCK` is\nrefused on. Stored whether or not policies are enabled, so re-enabling re-blocks.\n\nWhen this has rows and `policy_state` is absent, the report counts as a real verdict and\nthe workspace block is worked out again, in either direction. With no rows and no\n`policy_state` the policy phase did not finish, so the block is left as it was.\n"
+          },
+          "policy_state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "evaluated",
+              "not_configured",
+              "disabled",
+              "unavailable",
+              "eval_error",
+              "legacy_unknown",
+              null
+            ],
+            "description": "How the policy phase went. Optional, and no scanner sends it yet. When present it wins\nover what `policy_results` implies: only `evaluated` may set or clear the block.\n"
           },
           "real_resource_count": {
             "type": [
@@ -5682,10 +5715,9 @@
         "enum": [
           "managed_vault",
           "byok_aws_kms",
-          "byok_azure_kv",
-          "clientside"
+          "byok_azure_kv"
         ],
-        "description": "Which key wraps the org's data keys. `clientside` means state arrives already encrypted\nby OpenTofu; what Terramantle stores is additionally wrapped under the managed key.\n"
+        "description": "Which key wraps the org's data keys: one Terramantle manages for the org, or one in the\norg's own cloud. State that OpenTofu encrypted before pushing is not a mode; it is\nmarked on the version (`client_encryption`, see `pushState`) whatever the mode is.\n"
       },
       "EncryptionSetupFormat": {
         "type": "string",
@@ -5931,15 +5963,12 @@
               "entitlements": {
                 "type": "object",
                 "required": [
-                  "byok",
-                  "clientside"
+                  "byok"
                 ],
                 "properties": {
                   "byok": {
-                    "type": "boolean"
-                  },
-                  "clientside": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "description": "Whether the org's plan includes a key of its own."
                   }
                 }
               },
@@ -6126,7 +6155,7 @@
           },
           "slug": {
             "type": "string",
-            "description": "URL-safe identity. Accepted anywhere `orgId` appears, and it is the `namespace` segment\nfor this org's modules.\n"
+            "description": "The org's address. Accepted anywhere `orgId` appears, and it is the `namespace` segment\nfor this org's modules and the host label of its registry\n(`<slug>.registry.terramantle.dev`). Set when the org is created and never changed.\n\nAn org created now has a single DNS label here (see `POST /api/orgs`). Do not validate\nit against those rules: older orgs hold values that break them (a `-org` or `-2`\nsuffix, or the org's own UUID), and they are still the org's address.\n"
           },
           "claimed_domain": {
             "type": [
@@ -6176,6 +6205,136 @@
           }
         }
       },
+      "OrgAddressCheck": {
+        "type": "object",
+        "title": "OrgAddressCheck",
+        "description": "Whether a name may be used for a new org, as `POST /api/orgs` would decide it at this\nmoment.\n",
+        "required": [
+          "address",
+          "available"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The address the name derives, or `''` when it gives none. Present when the address\ncannot be used, too, so the person can see what was refused.\n"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "`true` means a create with this name would be accepted now."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "taken",
+              "invalid",
+              "reserved"
+            ],
+            "description": "Absent when `available` is true. `taken`: an org holds the address, a deleted one\nincluded. `reserved`: the address is one no org may have. `invalid`: the name or the\naddress breaks one of the other rules, and `message` says which.\n"
+          },
+          "message": {
+            "type": "string",
+            "description": "A sentence for the reason, written to be shown beside the name field. Absent when\n`available` is true. For a person: branch on `reason`, never on this.\n"
+          }
+        }
+      },
+      "SignInJoin": {
+        "type": "object",
+        "title": "SignInJoin",
+        "description": "An org a sign-in added the person to, and how.",
+        "required": [
+          "org",
+          "role",
+          "via"
+        ],
+        "properties": {
+          "org": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "slug"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string",
+                "description": "The org's address, for linking to it."
+              }
+            }
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role they were given. A domain join always gives `reader`."
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "invite",
+              "domain"
+            ],
+            "description": "`invite`: an invitation for their address was waiting. `domain`: the org claims\ntheir email domain.\n"
+          }
+        }
+      },
+      "OrgInvitation": {
+        "type": "object",
+        "title": "OrgInvitation",
+        "description": "An invitation that is waiting: an address invited before it had an account. Not a\nmember, and not counted as one anywhere (seats, quota, billing).\n",
+        "required": [
+          "id",
+          "email",
+          "role",
+          "invited_by",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "What `DELETE /api/orgs/{orgId}/invitations/{invitationId}` takes. It stays the same\nwhen a second invite replaces the invitation's role or sends it again.\n"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "The invited address, lower-cased. The person must sign in with it."
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role they will be given when they sign in."
+          },
+          "invited_by": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Who invited them last: whoever made the invitation, or whoever has since changed\nits role or sent it again. `null` when that account no longer exists: the\ninvitation still stands.\n",
+            "required": [
+              "id",
+              "email"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "email": {
+                "type": "string",
+                "format": "email"
+              }
+            }
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When they were last invited: the first invite, or the latest one that replaced the\nrole or sent the invitation again. So it is also when they were last emailed.\n"
+          }
+        }
+      },
       "OrgMember": {
         "type": "object",
         "title": "OrgMember",
@@ -6215,7 +6374,7 @@
               "integer",
               "null"
             ],
-            "description": "Last authenticated request by this user, anywhere on the platform — not a login\nevent. The auth middleware writes it at most once per five minutes per identity\n(same throttle as `MachineTokenSummary.last_used_at`), so read it as \"recently\nseen\", and note that a still-valid session or a CLI call counts as activity\nwithout anyone signing in again.\n\n`null` means never seen — for an invited member that means they have not been\nback since the login that created their user record, because\n`POST /api/orgs/{orgId}/members` can only invite someone who has logged in at\nleast once.\n\nInformational only: it exists so an owner can tell a live seat from a dormant\none. No authorization decision reads it, and it is not scoped to this org.\n"
+            "description": "Last authenticated request by this user, anywhere on the platform — not a login\nevent. The auth middleware writes it at most once per five minutes per identity\n(same throttle as `MachineTokenSummary.last_used_at`), so read it as \"recently\nseen\", and note that a still-valid session or a CLI call counts as activity\nwithout anyone signing in again.\n\n`null` means never seen: an account that exists and has not signed in. Someone\ninvited before they had an account is not a member until they sign in, so they are\nin `GET /api/orgs/{orgId}/invitations` and not here.\n\nInformational only: it exists so an owner can tell a live seat from a dormant\none. No authorization decision reads it, and it is not scoped to this org.\n"
           }
         }
       },
@@ -11730,7 +11889,7 @@
           },
           "scan_attempts_24h": {
             "type": "object",
-            "description": "Module/state/plan scan attempts ENQUEUED in the window. Providers are not in scan_attempts.",
+            "description": "Module/state/plan scan attempts ENQUEUED in the window. Providers are not in scan_attempts.\n\nOne attempt per scan asked for. `not_queued` means the queue refused it, `abandoned` that\nno report arrived within 90 minutes (a late report still replaces it), and `coalesced`\nthat another scan of the same version was already outstanding and answered both.\n",
             "required": [
               "window_ms",
               "since",
@@ -12926,8 +13085,7 @@
                 "role",
                 "tier",
                 "is_demo",
-                "deleted_at",
-                "auto_created"
+                "deleted_at"
               ],
               "properties": {
                 "id": {
@@ -12953,9 +13111,6 @@
                     "integer",
                     "null"
                   ]
-                },
-                "auto_created": {
-                  "type": "boolean"
                 }
               }
             }
@@ -24871,7 +25026,7 @@
       "post": {
         "operationId": "createNotificationDestination",
         "summary": "Add a webhook",
-        "description": "Admins and above, a human sign-in, on a plan that includes webhooks (Team and above;\n`402 plan_required` otherwise).\n\n**The signing secret is returned here, once.** It is stored sealed with a key the API\ndoes not hold, so nothing can return it again; lose it and the only remedy is to replace\nit. Each delivery carries `Terramantle-Signature: t=<unix seconds>,v1=<hex>`, where the\nhex is HMAC-SHA256 of `<t>.<body>` with the secret. Verify it, and refuse a `t` that is\nmore than a few minutes old.\n\n**The URL** must be `https` on the standard port, name a host (not an IP address) that is\nreachable from the internet and is not one of Terramantle's own, and carry no user name\nor password. `422 invalid_url` says which rule it broke. The rules are applied again at\neach delivery, and a redirect is never followed.\n\n`event_types` are the types to send; only types an organisation can see are accepted\n(`422 unknown_event_type`). **`all_events: true`** sends every event the organisation\ncan see, whatever `event_types` says, including types added to Terramantle later. That is\nthe setting for a SIEM: one that is sent a list of types stops hearing about the platform\nthe first time a type is added. At most ten webhooks an organisation (`409\ntoo_many_destinations`).\n\n**`format`** is what the body is, and each delivery says it in `Terramantle-Format`.\n\n- `json` (the default): Terramantle's own event, as a notification. It leaves out where\n  the request came from, the sign-in subject and a token's client id.\n- `ocsf`: **a SIEM**. The same event as one [OCSF](https://schema.ocsf.io) 1.10.0 record\n  (`Terramantle-Format: ocsf/1.10.0`). **This is the audit export, so the record is\n  whole**: the source address, the request, the sign-in subject. API Activity (6003) for\n  everything a request did, with the security control profile's action and disposition\n  on a policy decision; Scan Activity (6007) for a scan; Authentication (3002) for a\n  sign-in. `metadata.event_code` is the Terramantle event type, which is the stable thing\n  to match a rule on, `metadata.uid` is the event's id, and what OCSF has no field for is\n  in `unmapped`, the event's own `detail` included. Needs a plan with audit streaming,\n  Business and above: `402 plan_required` with `feature: audit_streaming` otherwise.\n\n**A SIEM and the two event buses are STREAMS.** The organisation's record is sent to them\nin the order it was stored, up to 100 records in one request (10 for EventBridge), and\nTerramantle remembers how far each has got. So nothing is dropped for being late: while\na destination does not accept what it is sent the stream waits where it is, tries again\nafter 30 seconds, 1, 2, 5, 15 and 30 minutes and then every hour for as long as it takes,\nand carries on from there. It is never switched off. `stream` on the destination says how\nit is getting on, and owners and admins are told when it is failing. The one limit is the\nplan's own retention: a record not accepted before then is deleted with the rest, after a\nwarning, and `notification.records_expired` records the gap. Delivery is at least once: a\nrequest that timed out may arrive twice, with the same `metadata.uid`.\n\n**`start_from`** is where a new stream begins: `now` (the default), or `kept` for\neverything still in the record.\n\n**A SIEM's `encoding`** is how the records are laid out:\n\n| `encoding` | Body | For |\n| --- | --- | --- |\n| `json_lines` (default) | one record a line, `application/x-ndjson` | most HTTP collectors |\n| `json_array` | a JSON list | Datadog and others |\n| `splunk_hec` | `{\"time\", \"source\", \"sourcetype\", \"event\"}` for each record | Splunk's HTTP Event Collector |\n| `sentinel` | a JSON list of rows | Microsoft Sentinel, through a data collection rule |\n\n**`headers`** are added to each request, for a SIEM that wants a token of its own: at most\nten, `{ \"name\": \"Authorization\", \"value\": \"Splunk ...\" }`. **Every value is write-only**:\nstored sealed with a key this API does not hold, and in no response, event or log. Names\nare shown. What describes the request or the connection (`Host`, `Content-Type`,\n`Cookie`, ...) and anything starting `cf-` or `terramantle-` is refused (`422\ninvalid_headers`). A SIEM's URL may use port 8088 or 8443 besides 443.\n\n**`sentinel`** takes no headers. `url` is the ingestion endpoint\n(`https://<name>.<region>-1.ingest.monitor.azure.com`), `dcr_id` the data collection\nrule's immutable id, `stream_name` the stream it declares, and `tenant_id` and\n`client_id` an identity that trusts Terramantle, exactly as for a keyless Event Grid topic\nbelow, with the **Monitoring Metrics Publisher** role on the rule. Nothing secret is\nstored, so `secret` is `null`.\n\n- `slack`: a message in a Slack channel. The URL is a Slack incoming webhook\n  (`https://hooks.slack.com/services/...`). The body is Slack's own: a `text` line and\n  Block Kit `blocks`.\n- `teams`: a message in a Microsoft Teams channel. The URL is the one a Teams Workflows\n  webhook gives (\"When a Teams webhook request is received\"). The body is one Adaptive\n  Card. The older Office 365 connector webhooks were retired by Microsoft in May 2026.\n\nA message in a channel says what the email about the same event says, and like the\n`json` format it is a notification: it leaves out where the request came from. Neither\nproduct checks the signature, so for these two the URL itself is the secret: `secret` is\n`null` in the response that creates one, and `rotate-secret` is refused (`422\nnot_signed`). Change one to `json` or `ocsf` later and `rotate-secret` is how its signing\nsecret is first seen. Both are on the plans that have webhooks.\n\n- `eventgrid`: the event as a [CloudEvent](https://cloudevents.io) 1.0 on an Azure Event\n  Grid topic (`Terramantle-Format: cloudevents/1.0`).\n- `eventbridge`: the event on an Amazon EventBridge bus in the organisation's own AWS\n  account.\n\n**The two event buses are audit streaming, like `ocsf`**: they carry the whole event,\nwith the source address and the sign-in subject, and need the same plan (`402\nplan_required`, `feature: audit_streaming`). Neither is signed by Terramantle, because\neach bus authenticates its sender its own way: `secret` is `null` and `rotate-secret` is\nrefused, as for Slack and Teams. A destination's `target` says where it sends.\n\n**Event Grid** takes `url`, the topic's endpoint, and **one of two ways to\nauthenticate**: `access_key`, one of the topic's access keys, or `tenant_id` and\n`client_id`, an identity in the organisation's own Microsoft Entra tenant, with no\nsecret stored at all (below). `target.auth` says which a destination uses: `key` or\n`federated`. The kind of topic is read from the URL, because the two take a different\nrequest:\n\n| Topic | `url` | What is sent | With a key | With an identity |\n| --- | --- | --- | --- | --- |\n| custom | `https://<topic>.<region>-1.eventgrid.azure.net/api/events` | a list holding the one CloudEvent | `aeg-sas-key` | `Authorization: Bearer` |\n| namespace | `https://<namespace>.<region>-1.eventgrid.azure.net/topics/<topic>` (with or without `:publish`) | the one CloudEvent | `Authorization: SharedAccessKey` | `Authorization: Bearer` |\n\nThe request is the same in both modes but for that one header.\n\nThe host must be `*.eventgrid.azure.net`, so a key is never sent to a host that merely\nhas the right path; anything else is `422 invalid_url`, and the message says what a\ntopic endpoint looks like. A query on the URL (an `api-version`, usually) is dropped: the\nversion decides what the body must be, so it is Terramantle's to choose, and the URL is\nstored and returned without it. **The access key is write-only.** It is stored sealed\nwith a key this API does not hold; no response returns it, no event or log carries it,\nand `target.has_access_key` is all that says one is there. To replace it, `PATCH` a new\n`access_key`. `422 invalid_access_key` when it is missing, empty or over 512 characters.\n**A custom topic must be created with the CloudEvents v1.0 input schema.** One created\nwith the default Event Grid schema answers `400` to every delivery, and the delivery log\nsays so. In a rule, match on the CloudEvent's `type`, `dev.terramantle.<event type>`.\n\n**Event Grid with no stored secret (`tenant_id` and `client_id`).** An access key is a\nlong-lived secret of the customer's that Terramantle would have to hold. This mode holds\nnone: the customer's tenant trusts Terramantle as an identity provider, as an AWS\naccount does for EventBridge, and **the customer ends access from their own side** by\ndeleting the federated credential or the role assignment. It is also the only mode that\nworks for a topic with local authentication disabled (`local_auth_enabled = false`,\n`disableLocalAuth`), which refuses every access key. In Azure, before the first\ndelivery:\n\n1. Make an identity: a user-assigned managed identity, or an app registration.\n   `tenant_id` is the tenant it is in and `client_id` is its client id. Both are GUIDs\n   (`422 invalid_tenant_id`, `422 invalid_client_id`), both are given together, and\n   neither is a secret: they are returned in `target`.\n2. Give it a **federated credential** with issuer `federation.issuer`, subject\n   `federation.subject` and audience `federation.azure_audience` (all three are in\n   `GET .../notifications/destinations`).\n3. Give it the **EventGrid Data Sender** role on the topic.\n\nWith a user-assigned managed identity:\n\n```sh\naz identity federated-credential create --name terramantle \\\n  --identity-name terramantle-events --resource-group my-rg \\\n  --issuer https://registry.terramantle.dev/federation \\\n  --subject org:7c9e6679-7425-40de-944b-e07fc1f90ae7 \\\n  --audiences api://AzureADTokenExchange\naz role assignment create \\\n  --assignee-object-id <the identity's principal id> \\\n  --assignee-principal-type ServicePrincipal \\\n  --role \"EventGrid Data Sender\" --scope <the topic's resource id>\n```\n\nThe role is assigned to the identity's **principal id** (its object id), which is not\nthe client id given to Terramantle; naming the principal type lets the assignment be\nmade for an identity created a moment ago. **This is the set-up that was tested against\na real tenant on 2026-12-22, with a user-assigned managed identity, for a custom topic\nwith access keys disabled and a namespace topic.**\n\nWith an app registration the exchange is the same and only the set-up differs: the\ncredential goes on the application, and the role on its service principal. This variant\nhas not been tested against a real tenant.\n\n```sh\naz ad app federated-credential create --id <the application's client id> --parameters '{\n  \"name\": \"terramantle\",\n  \"issuer\": \"https://registry.terramantle.dev/federation\",\n  \"subject\": \"org:7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"audiences\": [\"api://AzureADTokenExchange\"]\n}'\naz role assignment create \\\n  --assignee-object-id <the service principal's object id> \\\n  --assignee-principal-type ServicePrincipal \\\n  --role \"EventGrid Data Sender\" --scope <the topic's resource id>\n```\n\nAt delivery Terramantle signs a five-minute token for the organisation, Microsoft Entra\nexchanges it for an access token for the identity, and the event is published with that\ntoken. The access token is kept in memory until shortly before it expires and is never\nstored or logged.\n\n**Warning: the federated credential's subject MUST be `federation.subject`, exactly.**\nThe issuer and the audience are the same for every organisation on Terramantle; only the\nsubject says which one a token is for. Entra matches issuer, subject and audience\n**exactly and case-sensitively**, with no wildcard, so a credential cannot trust \"any\nTerramantle organisation\" by accident; but one whose subject is another organisation's\nlets **that** organisation name this identity in a destination of its own and publish\nto this topic. Copy the subject, do not retype it. As with AWS, the subject is the\norganisation and nothing narrower: any Event Grid destination any admin of this\norganisation creates can sign in as an identity that trusts it, so give the identity\nthe one role on the one topic and nothing else.\n\nThings to know:\n\n- **A new credential or role assignment can take minutes to work.** Entra can refuse a\n  credential made moments ago, and a role assignment can take up to ten minutes to reach\n  Event Grid, and each is refused exactly as one that does not exist. So an event is not\n  lost to a set-up that was merely new: for a delivery's first three attempts (at once,\n  a minute later, five minutes after that) either refusal is tried again, with the\n  reason in the delivery log, and it is final from the fourth, about half an hour in. A\n  destination is not switched off by its first few deliveries. **A test is one attempt\n  and shows the refusal at once**, so a test straight after setting up may fail and\n  pass a few minutes later; the delivery log says which of the two was refused.\n- **Deleting the credential is not instant; removing the role is.** Removing the\n  federated credential (or the identity) stops Microsoft Entra issuing NEW tokens at\n  once, but a token already issued cannot be revoked and stays usable until it expires.\n  Terramantle holds one for at most fifteen minutes, whatever lifetime Entra gave it,\n  so that is the longest it can go on publishing after the credential is gone. Event\n  Grid checks the role on every publish: **to cut access off at once, remove the role\n  assignment on the topic.**\n- **Exactly one mode.** `access_key` together with either id is `422\n  invalid_access_key`. One id without the other is `422` naming the one missing.\n- Sovereign clouds (Azure Government, Azure operated by 21Vianet) are not supported:\n  the sign-in host and the audience are the public cloud's.\n\n**EventBridge** takes no URL and **no secret**. Give `role_arn`, an IAM role in the\norganisation's account, and `event_bus_arn`, the bus (a classic bus in the `aws`\npartition; the region is read from its ARN). **The role and the bus must be in the same\nAWS account**: a bus in another account is not supported yet, and is refused (`422\ninvalid_event_bus_arn`) because the check that tells a missing bus from a working one\nhas not been proven across accounts. Terramantle is an OpenID Connect issuer\n(`/federation/.well-known/openid-configuration`): at delivery it signs a five-minute\ntoken for the organisation, exchanges it with AWS STS for temporary credentials for the\nrole, and calls `PutEvents`. Before the first delivery, in AWS: create an IAM OIDC\nprovider for `federation.issuer` with audience `federation.audience`, and give the role\nthe trust policy below (all three values are in `GET .../notifications/destinations`).\n`422 invalid_role_arn` and `422 invalid_event_bus_arn` for an ARN that is not one.\n\n**Warning: the trust policy MUST check that `sub` equals `federation.subject`.** The\nissuer and the audience are the same for every organisation on Terramantle; only `sub`\nsays which one a token is for. A policy that checks only `aud` lets **any Terramantle\norganisation with audit streaming** name this role in a destination of its own and put\nevents on this bus. The condition keys are the issuer without `https://`, path\nincluded, then `:aud` and `:sub`:\n\n```json\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [{\n    \"Effect\": \"Allow\",\n    \"Principal\": { \"Federated\": \"arn:aws:iam::123456789012:oidc-provider/registry.terramantle.dev/federation\" },\n    \"Action\": \"sts:AssumeRoleWithWebIdentity\",\n    \"Condition\": {\n      \"StringEquals\": {\n        \"registry.terramantle.dev/federation:aud\": \"sts.amazonaws.com\",\n        \"registry.terramantle.dev/federation:sub\": \"org:7c9e6679-7425-40de-944b-e07fc1f90ae7\"\n      }\n    }\n  }]\n}\n```\n\nThree more things to know:\n\n- **The subject is the organisation.** The token says `org:<organisation id>` and nothing\n  about the destination, so any EventBridge destination any admin of this organisation\n  creates can assume a role that trusts it. What limits the role is its own permissions:\n  grant it one bus and nothing else.\n- **A bus that does not exist accepts events.** `PutEvents` to a missing bus answers\n  `200` and the event is gone, so a typo in the bus name would show every delivery as\n  delivered. Terramantle therefore calls `DescribeEventBus` before it believes that\n  `200`: before a destination's first delivery, after its settings change, about hourly\n  after that, and on every test. **The role must allow `events:DescribeEventBus` as well\n  as `events:PutEvents`** on the bus. Without it a delivery fails, saying that is the\n  permission to add, and nothing is put.\n- Each event is one entry: `Source` is `terramantle`, `DetailType` is the event type\n  (`member.role_changed`), `Time` is when it happened and `Detail` is the event as the\n  record holds it. An event over 256 KB is not sent.\n\nA refusal to assume the role (`AccessDenied` from STS) is the trust policy's, and counts\nagainst the destination. AWS declining the *token* (`InvalidIdentityToken`) does not: it\nsays that too when it could not fetch Terramantle's keys, so it is retried as a fault of\nTerramantle's and never switches the destination off. Everything one delivery asks of\nAWS shares 25 seconds; past that it is tried again later.\n\nOne event is one request to the destination in every format. A webhook that takes everything receives every\ndownload and read too, so size the receiver for the organisation's traffic.\n\nAudited as `notification.destination_created`, with the URL's **host only**: a webhook\nURL's path and query often are the secret, so they are never recorded or logged.\n",
+        "description": "Admins and above, a human sign-in, on a plan that includes webhooks (Team and above;\n`402 plan_required` otherwise).\n\n**The signing secret is returned here, once.** It is stored sealed with a key the API\ndoes not hold, so nothing can return it again; lose it and the only remedy is to replace\nit. Each delivery carries `Terramantle-Signature: t=<unix seconds>,v1=<hex>`, where the\nhex is HMAC-SHA256 of `<t>.<body>` with the secret. Verify it, and refuse a `t` that is\nmore than a few minutes old.\n\n**The URL** must be `https` on the standard port, name a host (not an IP address) that is\nreachable from the internet and is not one of Terramantle's own, and carry no user name\nor password. `422 invalid_url` says which rule it broke. The rules are applied again at\neach delivery, and a redirect is never followed.\n\n`event_types` are the types to send; only types an organisation can see are accepted\n(`422 unknown_event_type`). **`all_events: true`** sends every event the organisation\ncan see, whatever `event_types` says, including types added to Terramantle later. That is\nthe setting for a SIEM: one that is sent a list of types stops hearing about the platform\nthe first time a type is added. At most ten webhooks an organisation (`409\ntoo_many_destinations`).\n\n**`format`** is what the body is, and each delivery says it in `Terramantle-Format`.\n\n- `json` (the default): Terramantle's own event, as a notification. It leaves out where\n  the request came from, the sign-in subject and a token's client id.\n- `ocsf`: **a SIEM**. The same event as one [OCSF](https://schema.ocsf.io) 1.10.0 record\n  (`Terramantle-Format: ocsf/1.10.0`). **This is the audit export, so the record is\n  whole**: the source address, the request, the sign-in subject. API Activity (6003) for\n  everything a request did, with the security control profile's action and disposition\n  on a policy decision; Scan Activity (6007) for a scan; Authentication (3002) for a\n  sign-in. `metadata.event_code` is the Terramantle event type, which is the stable thing\n  to match a rule on, `metadata.uid` is the event's id, and what OCSF has no field for is\n  in `unmapped`, the event's own `detail` included. Needs a plan with audit streaming,\n  Business and above: `402 plan_required` with `feature: audit_streaming` otherwise.\n\n**A SIEM and the two event buses are STREAMS.** The organisation's record is sent to them\nin the order it was stored, up to 100 records in one request (10 for EventBridge), and\nTerramantle remembers how far each has got. So nothing is dropped for being late: while\na destination does not accept what it is sent the stream waits where it is, tries again\nafter 30 seconds, 1, 2, 5, 15 and 30 minutes and then every hour for as long as it takes,\nand carries on from there. It is never switched off. `stream` on the destination says how\nit is getting on, and owners and admins are told when it is failing. The one limit is the\nplan's own retention: a record not accepted before then is deleted with the rest, after a\nwarning, and `notification.records_expired` records the gap. Delivery is at least once: a\nrequest that timed out may arrive twice, with the same `metadata.uid`.\n\n**`start_from`** is where a new stream begins: `now` (the default), or `kept` for\neverything still in the record.\n\n**A SIEM's `encoding`** is how the records are laid out:\n\n| `encoding` | Body | For |\n| --- | --- | --- |\n| `json_lines` (default) | one record a line, `application/x-ndjson` | most HTTP collectors |\n| `json_array` | a JSON list | Datadog and others |\n| `splunk_hec` | `{\"time\", \"source\", \"sourcetype\", \"event\"}` for each record | Splunk's HTTP Event Collector |\n| `sentinel` | a JSON list of rows | Microsoft Sentinel, through a data collection rule |\n\n**`headers`** are added to each request, for a SIEM that wants a token of its own: at most\nten, `{ \"name\": \"Authorization\", \"value\": \"Splunk ...\" }`. **Every value is write-only**:\nstored sealed with a key this API does not hold, and in no response, event or log. Names\nare shown. What describes the request or the connection (`Host`, `Content-Type`,\n`Cookie`, ...) and anything starting `cf-` or `terramantle-` is refused (`422\ninvalid_headers`). A SIEM's URL may use port 8088 or 8443 besides 443.\n\n**`sentinel`** takes no headers. `url` is the ingestion endpoint\n(`https://<name>.<region>-1.ingest.monitor.azure.com`), `dcr_id` the data collection\nrule's immutable id, `stream_name` the stream it declares, and `tenant_id` and\n`client_id` an identity that trusts Terramantle, exactly as for a keyless Event Grid topic\nbelow, with the **Monitoring Metrics Publisher** role on the rule. Nothing secret is\nstored, so `secret` is `null`.\n\n- `slack`: a message in a Slack channel. The URL is a Slack incoming webhook\n  (`https://hooks.slack.com/services/...`). The body is Slack's own: one entry in\n  `attachments`, holding Block Kit `blocks` and the `color` of its edge. Slack shows a\n  colour nowhere else. Its `fallback` is the line a notification shows.\n- `teams`: a message in a Microsoft Teams channel. The URL is the one a Teams Workflows\n  webhook gives (\"When a Teams webhook request is received\"). The body is one Adaptive\n  Card, version 1.6. The older Office 365 connector webhooks were retired by Microsoft in May 2026.\n\nA message in a channel says no more than the email about the same event may, and like the\n`json` format it is a notification: it leaves out where the request came from. It leads\nwith the state of the event as a colour and, where there is one, a word (red `Critical`,\namber `Refused`, green `Done`), and its buttons open the exact page in the portal: the\nmodule version, the plan, the decision. None opens the Audit page, because nobody knows\nwho reads a channel. The layout is for people and may change; a program should take the\n`json` format instead. Neither\nproduct checks the signature, so for these two the URL itself is the secret: `secret` is\n`null` in the response that creates one, and `rotate-secret` is refused (`422\nnot_signed`). Change one to `json` or `ocsf` later and `rotate-secret` is how its signing\nsecret is first seen. Both are on the plans that have webhooks.\n\n- `eventgrid`: the event as a [CloudEvent](https://cloudevents.io) 1.0 on an Azure Event\n  Grid topic (`Terramantle-Format: cloudevents/1.0`).\n- `eventbridge`: the event on an Amazon EventBridge bus in the organisation's own AWS\n  account.\n\n**The two event buses are audit streaming, like `ocsf`**: they carry the whole event,\nwith the source address and the sign-in subject, and need the same plan (`402\nplan_required`, `feature: audit_streaming`). Neither is signed by Terramantle, because\neach bus authenticates its sender its own way: `secret` is `null` and `rotate-secret` is\nrefused, as for Slack and Teams. A destination's `target` says where it sends.\n\n**Event Grid** takes `url`, the topic's endpoint, and **one of two ways to\nauthenticate**: `access_key`, one of the topic's access keys, or `tenant_id` and\n`client_id`, an identity in the organisation's own Microsoft Entra tenant, with no\nsecret stored at all (below). `target.auth` says which a destination uses: `key` or\n`federated`. The kind of topic is read from the URL, because the two take a different\nrequest:\n\n| Topic | `url` | What is sent | With a key | With an identity |\n| --- | --- | --- | --- | --- |\n| custom | `https://<topic>.<region>-1.eventgrid.azure.net/api/events` | a list holding the one CloudEvent | `aeg-sas-key` | `Authorization: Bearer` |\n| namespace | `https://<namespace>.<region>-1.eventgrid.azure.net/topics/<topic>` (with or without `:publish`) | the one CloudEvent | `Authorization: SharedAccessKey` | `Authorization: Bearer` |\n\nThe request is the same in both modes but for that one header.\n\nThe host must be `*.eventgrid.azure.net`, so a key is never sent to a host that merely\nhas the right path; anything else is `422 invalid_url`, and the message says what a\ntopic endpoint looks like. A query on the URL (an `api-version`, usually) is dropped: the\nversion decides what the body must be, so it is Terramantle's to choose, and the URL is\nstored and returned without it. **The access key is write-only.** It is stored sealed\nwith a key this API does not hold; no response returns it, no event or log carries it,\nand `target.has_access_key` is all that says one is there. To replace it, `PATCH` a new\n`access_key`. `422 invalid_access_key` when it is missing, empty or over 512 characters.\n**A custom topic must be created with the CloudEvents v1.0 input schema.** One created\nwith the default Event Grid schema answers `400` to every delivery, and the delivery log\nsays so. In a rule, match on the CloudEvent's `type`, `dev.terramantle.<event type>`.\n\n**Event Grid with no stored secret (`tenant_id` and `client_id`).** An access key is a\nlong-lived secret of the customer's that Terramantle would have to hold. This mode holds\nnone: the customer's tenant trusts Terramantle as an identity provider, as an AWS\naccount does for EventBridge, and **the customer ends access from their own side** by\ndeleting the federated credential or the role assignment. It is also the only mode that\nworks for a topic with local authentication disabled (`local_auth_enabled = false`,\n`disableLocalAuth`), which refuses every access key. In Azure, before the first\ndelivery:\n\n1. Make an identity: a user-assigned managed identity, or an app registration.\n   `tenant_id` is the tenant it is in and `client_id` is its client id. Both are GUIDs\n   (`422 invalid_tenant_id`, `422 invalid_client_id`), both are given together, and\n   neither is a secret: they are returned in `target`.\n2. Give it a **federated credential** with issuer `federation.issuer`, subject\n   `federation.subject` and audience `federation.azure_audience` (all three are in\n   `GET .../notifications/destinations`).\n3. Give it the **EventGrid Data Sender** role on the topic.\n\nWith a user-assigned managed identity:\n\n```sh\naz identity federated-credential create --name terramantle \\\n  --identity-name terramantle-events --resource-group my-rg \\\n  --issuer https://registry.terramantle.dev/federation \\\n  --subject org:7c9e6679-7425-40de-944b-e07fc1f90ae7 \\\n  --audiences api://AzureADTokenExchange\naz role assignment create \\\n  --assignee-object-id <the identity's principal id> \\\n  --assignee-principal-type ServicePrincipal \\\n  --role \"EventGrid Data Sender\" --scope <the topic's resource id>\n```\n\nThe role is assigned to the identity's **principal id** (its object id), which is not\nthe client id given to Terramantle; naming the principal type lets the assignment be\nmade for an identity created a moment ago. **This is the set-up that was tested against\na real tenant on 2026-12-22, with a user-assigned managed identity, for a custom topic\nwith access keys disabled and a namespace topic.**\n\nWith an app registration the exchange is the same and only the set-up differs: the\ncredential goes on the application, and the role on its service principal. This variant\nhas not been tested against a real tenant.\n\n```sh\naz ad app federated-credential create --id <the application's client id> --parameters '{\n  \"name\": \"terramantle\",\n  \"issuer\": \"https://registry.terramantle.dev/federation\",\n  \"subject\": \"org:7c9e6679-7425-40de-944b-e07fc1f90ae7\",\n  \"audiences\": [\"api://AzureADTokenExchange\"]\n}'\naz role assignment create \\\n  --assignee-object-id <the service principal's object id> \\\n  --assignee-principal-type ServicePrincipal \\\n  --role \"EventGrid Data Sender\" --scope <the topic's resource id>\n```\n\nAt delivery Terramantle signs a five-minute token for the organisation, Microsoft Entra\nexchanges it for an access token for the identity, and the event is published with that\ntoken. The access token is kept in memory until shortly before it expires and is never\nstored or logged.\n\n**Warning: the federated credential's subject MUST be `federation.subject`, exactly.**\nThe issuer and the audience are the same for every organisation on Terramantle; only the\nsubject says which one a token is for. Entra matches issuer, subject and audience\n**exactly and case-sensitively**, with no wildcard, so a credential cannot trust \"any\nTerramantle organisation\" by accident; but one whose subject is another organisation's\nlets **that** organisation name this identity in a destination of its own and publish\nto this topic. Copy the subject, do not retype it. As with AWS, the subject is the\norganisation and nothing narrower: any Event Grid destination any admin of this\norganisation creates can sign in as an identity that trusts it, so give the identity\nthe one role on the one topic and nothing else.\n\nThings to know:\n\n- **A new credential or role assignment can take minutes to work.** Entra can refuse a\n  credential made moments ago, and a role assignment can take up to ten minutes to reach\n  Event Grid, and each is refused exactly as one that does not exist. So an event is not\n  lost to a set-up that was merely new: for a delivery's first three attempts (at once,\n  a minute later, five minutes after that) either refusal is tried again, with the\n  reason in the delivery log, and it is final from the fourth, about half an hour in. A\n  destination is not switched off by its first few deliveries. **A test is one attempt\n  and shows the refusal at once**, so a test straight after setting up may fail and\n  pass a few minutes later; the delivery log says which of the two was refused.\n- **Deleting the credential is not instant; removing the role is.** Removing the\n  federated credential (or the identity) stops Microsoft Entra issuing NEW tokens at\n  once, but a token already issued cannot be revoked and stays usable until it expires.\n  Terramantle holds one for at most fifteen minutes, whatever lifetime Entra gave it,\n  so that is the longest it can go on publishing after the credential is gone. Event\n  Grid checks the role on every publish: **to cut access off at once, remove the role\n  assignment on the topic.**\n- **Exactly one mode.** `access_key` together with either id is `422\n  invalid_access_key`. One id without the other is `422` naming the one missing.\n- Sovereign clouds (Azure Government, Azure operated by 21Vianet) are not supported:\n  the sign-in host and the audience are the public cloud's.\n\n**EventBridge** takes no URL and **no secret**. Give `role_arn`, an IAM role in the\norganisation's account, and `event_bus_arn`, the bus (a classic bus in the `aws`\npartition; the region is read from its ARN). **The role and the bus must be in the same\nAWS account**: a bus in another account is not supported yet, and is refused (`422\ninvalid_event_bus_arn`) because the check that tells a missing bus from a working one\nhas not been proven across accounts. Terramantle is an OpenID Connect issuer\n(`/federation/.well-known/openid-configuration`): at delivery it signs a five-minute\ntoken for the organisation, exchanges it with AWS STS for temporary credentials for the\nrole, and calls `PutEvents`. Before the first delivery, in AWS: create an IAM OIDC\nprovider for `federation.issuer` with audience `federation.audience`, and give the role\nthe trust policy below (all three values are in `GET .../notifications/destinations`).\n`422 invalid_role_arn` and `422 invalid_event_bus_arn` for an ARN that is not one.\n\n**Warning: the trust policy MUST check that `sub` equals `federation.subject`.** The\nissuer and the audience are the same for every organisation on Terramantle; only `sub`\nsays which one a token is for. A policy that checks only `aud` lets **any Terramantle\norganisation with audit streaming** name this role in a destination of its own and put\nevents on this bus. The condition keys are the issuer without `https://`, path\nincluded, then `:aud` and `:sub`:\n\n```json\n{\n  \"Version\": \"2012-10-17\",\n  \"Statement\": [{\n    \"Effect\": \"Allow\",\n    \"Principal\": { \"Federated\": \"arn:aws:iam::123456789012:oidc-provider/registry.terramantle.dev/federation\" },\n    \"Action\": \"sts:AssumeRoleWithWebIdentity\",\n    \"Condition\": {\n      \"StringEquals\": {\n        \"registry.terramantle.dev/federation:aud\": \"sts.amazonaws.com\",\n        \"registry.terramantle.dev/federation:sub\": \"org:7c9e6679-7425-40de-944b-e07fc1f90ae7\"\n      }\n    }\n  }]\n}\n```\n\nThree more things to know:\n\n- **The subject is the organisation.** The token says `org:<organisation id>` and nothing\n  about the destination, so any EventBridge destination any admin of this organisation\n  creates can assume a role that trusts it. What limits the role is its own permissions:\n  grant it one bus and nothing else.\n- **A bus that does not exist accepts events.** `PutEvents` to a missing bus answers\n  `200` and the event is gone, so a typo in the bus name would show every delivery as\n  delivered. Terramantle therefore calls `DescribeEventBus` before it believes that\n  `200`: before a destination's first delivery, after its settings change, about hourly\n  after that, and on every test. **The role must allow `events:DescribeEventBus` as well\n  as `events:PutEvents`** on the bus. Without it a delivery fails, saying that is the\n  permission to add, and nothing is put.\n- Each event is one entry: `Source` is `terramantle`, `DetailType` is the event type\n  (`member.role_changed`), `Time` is when it happened and `Detail` is the event as the\n  record holds it. An event over 256 KB is not sent.\n\nA refusal to assume the role (`AccessDenied` from STS) is the trust policy's, and counts\nagainst the destination. AWS declining the *token* (`InvalidIdentityToken`) does not: it\nsays that too when it could not fetch Terramantle's keys, so it is retried as a fault of\nTerramantle's and never switches the destination off. Everything one delivery asks of\nAWS shares 25 seconds; past that it is tried again later.\n\nOne event is one request to the destination in every format. A webhook that takes everything receives every\ndownload and read too, so size the receiver for the organisation's traffic.\n\nAudited as `notification.destination_created`, with the URL's **host only**: a webhook\nURL's path and query often are the secret, so they are never recorded or logged.\n",
         "tags": [
           "Notifications"
         ],
@@ -25903,7 +26058,7 @@
       "put": {
         "operationId": "putOrgEncryption",
         "summary": "Change the org's encryption mode or key",
-        "description": "Owner-only, and never a bot token.\n\n**A key is tested before it is saved.** For `byok_aws_kms` and `byok_azure_kv` the key\nservice wraps a throwaway value under the submitted key and unwraps it again. If that\nfails, the answer is `422 key_test_failed` with the cloud's reason and **nothing is\nchanged**. If it passes, the settings are saved as `active`; from then on the org's new\nobjects are wrapped under that key, and a failure is a failure — there is no silent\nreturn to the managed key.\n\nWhen the change moves the org onto a different key, a re-wrap of everything already\nstored is started (see `rewrapOrgEncryption`). Until it completes, objects written\nearlier still need the previous key. If the previous key was in a different cloud, the\nrole or identity that reaches it is kept until then. If it was in the **same** cloud, the\nnew role or identity must also be able to unwrap with the old key until the re-wrap is\ndone.\n\n`managed_vault` and `clientside` take no key fields. Moving to `managed_vault` is always\nallowed, whatever the plan. Any other mode needs the `byokEncryption` entitlement\n(`402`).\n\nSaving also lifts a revocation. Audited as `encryption.mode_changed`.\n",
+        "description": "Owner-only, and never a bot token.\n\n**A key is tested before it is saved.** For `byok_aws_kms` and `byok_azure_kv` the key\nservice wraps a throwaway value under the submitted key and unwraps it again. If that\nfails, the answer is `422 key_test_failed` with the cloud's reason and **nothing is\nchanged**. If it passes, the settings are saved as `active`; from then on the org's new\nobjects are wrapped under that key, and a failure is a failure — there is no silent\nreturn to the managed key.\n\nWhen the change moves the org onto a different key, a re-wrap of everything already\nstored is started (see `rewrapOrgEncryption`). Until it completes, objects written\nearlier still need the previous key. If the previous key was in a different cloud, the\nrole or identity that reaches it is kept until then. If it was in the **same** cloud, the\nnew role or identity must also be able to unwrap with the old key until the re-wrap is\ndone.\n\n`managed_vault` takes no key fields. Moving to `managed_vault` is always allowed,\nwhatever the plan. Either key of the org's own needs the `byokEncryption` entitlement\n(`402`).\n\nSaving also lifts a revocation. Audited as `encryption.mode_changed`.\n",
         "tags": [
           "Encryption"
         ],
@@ -26105,7 +26260,7 @@
       "post": {
         "operationId": "rewrapOrgEncryption",
         "summary": "Move every stored object onto the current key",
-        "description": "Starts a walk of everything the org has stored. For each object, the data key in its\nheader is unwrapped under the key that wrapped it and wrapped again under the org's\ncurrent key; the object's contents are never decrypted. The walk runs in the background,\na few hundred objects every five minutes, and its progress is `rewrap` on\n`getOrgEncryption`.\n\nA key change starts one by itself. Call this after rotating a key **in place** (a new key\nversion in the same vault), or after fixing whatever stalled an earlier walk. Starting a\nwalk replaces one already under way.\n\nA walk that ends with objects it could not move is `stalled`, with the reason in\n`last_error`, and is not retried until this is called again.\n\nOwner-only, never a bot token. `409 key_revoked` while the key is revoked. Audited as\n`encryption.key_rotated`.\n",
+        "description": "Starts a walk of everything the org has stored. For each object, the data key in its\nheader is unwrapped under the key that wrapped it and wrapped again under the org's\ncurrent key; the object's contents are never decrypted. The walk runs in the background,\na few hundred objects every five minutes, and its progress is `rewrap` on\n`getOrgEncryption`. It starts no sooner than two minutes after it is asked for, so that\nthe key service and any write already in flight have caught up with the change; until\nthen `rewrap` reads `running` with nothing scanned.\n\nA key change starts one by itself. Call this after rotating a key **in place** (a new key\nversion in the same vault), or after fixing whatever stalled an earlier walk. Starting a\nwalk replaces one already under way.\n\nA walk that ends with objects it could not move is `stalled`, with the reason in\n`last_error`, and is not retried until this is called again.\n\nA key in the org's own cloud that does not **answer** (as against one that refuses) is\nwaited for: the walk keeps its place, `last_error` says which key, and it is tried again\nevery five minutes. If it has still not answered a day after the walk was asked for, the\nobjects it could not reach are counted as failed and the walk ends `stalled`.\n\nOwner-only, never a bot token. `409 key_revoked` while the key is revoked. Audited as\n`encryption.key_rotated`.\n",
         "tags": [
           "Encryption"
         ],
@@ -26325,20 +26480,21 @@
       "post": {
         "operationId": "registerCurrentUser",
         "summary": "Register or fetch the current user",
-        "description": "Called by the portal immediately after an OIDC login completes. Idempotent — safe to call\non every login, and the intended way to seed client state.\n\nA first login also provisions: a personal org with a generated name, a set of default OPA\npolicies for it, and a welcome email. Policy seeding is best-effort and never blocks\nregistration.\n\n**Domain join, on every call.** When the token says the email is verified, the address is\nstamped as verified, and the person joins as `reader` every org that claims their email\ndomain and that they have never been a member of. Every call, not only the first: a\ndomain claimed after someone signed up reaches them here. Someone who left or was removed\nis never re-added. A first login joins these orgs before deciding whether the person needs\nan org of their own, so someone whose domain is claimed gets no generated org.\n\n`422` means the token carried no `email` claim. Request the `email` scope.\n\n**Identity is the token's subject, never its email.** Every role check binds on the stored\nsubject, and this call never rewrites it: a known subject logs straight in, a new subject\nwhose email is already held by another subject is refused with `409 identity_conflict`,\nand a stored row with no subject yet is claimed only by a token whose `email_verified` is\n`true`. It used to look users up by email and re-key the subject, so any identity carrying\na victim's address inherited the victim's memberships. A human token whose IdP sends\n`email_verified: false` is refused with `403 email_unverified` on every authenticated\nroute, not only this one.\n",
+        "description": "Called by the portal immediately after an OIDC login completes. Idempotent — safe to call\non every login, and the intended way to seed client state.\n\n**A first login creates the user, and no org.** It makes the user record, joins the person\nwherever an invitation or a claimed domain says to (below), and sends the operator an\nalert about the new account. That is all. So someone who signs up on their own is in\n**no org** when this returns: `GET /api/orgs` answers `200` with an empty list, and stays\nempty until they create an org with `POST /api/orgs`. The portal reads that empty list\nand opens its new-organisation wizard.\n\nA first login used to make the person an org, under a generated name on the Solo plan.\nThe name and its address cannot be changed afterwards, so the one decision a new person\nmost needed to make was made for them at random. Nothing is made for anyone now.\n\n**No welcome email is sent here.** It goes out when the person creates their first org,\nfrom `POST /api/orgs`, so it can name what they chose. Someone who only ever joins other\npeople's orgs is never sent one: they are told what they joined by `joined` in this\nresponse.\n\n**Joining at sign-in, on every call.** Two things can add the person to an org here, and\nboth need the same proof: the token says the email is verified, and it is the address the\naccount is stored under (compared ignoring case). Every call, not only the first, so an\ninvitation or a domain claim made after someone signed up reaches them at their next\nsign-in. Whatever this call added is listed in `joined`.\n\n- **Invitations first.** Every live org that holds an invitation for the address (see\n  `POST /api/orgs/{orgId}/members`) takes the person as a member with the invited role,\n  and the invitation is deleted. Invitations run before the domain join on purpose: an org\n  can both invite someone and claim their domain, and the domain join only adds a person\n  who has no membership, as `reader`, so run first it would take the place and lose the\n  invited role. An invitation for someone who is **already an active member** is deleted\n  and changes nothing: their role is never altered here, or an admin could invite an\n  owner as `reader` and demote them at their next sign-in. Someone who left or was removed\n  **is** put back, with the invited role, because an admin asked for it, as the invite\n  route does for an address that has an account. An org with no room on its plan (a Solo\n  org, which holds one person) joins nobody and **keeps** the invitation, so it works\n  once there is room. A deleted org and the demo org are skipped.\n- **Then the domain join.** The address is stamped as verified, and the person joins as\n  `reader` every org that claims their email domain and that they have never been a\n  member of. Someone who left or was removed is never re-added by a domain.\n\nA first login runs both, like any other, so someone who was invited, or whose domain is\nclaimed, is already in those orgs when this returns and the portal does not offer them\nthe wizard.\n\nEach join is recorded in the org as `member.added`, by the person joining, with `via`\n`invite` or `domain`. That is the event owners and admins are emailed about for an\ninvitation, so they are told when the person arrives and not when they were invited.\n\n`422` means the token carried no `email` claim. Request the `email` scope.\n\n**Identity is the token's subject, never its email.** Every role check binds on the stored\nsubject, and this call never rewrites it: a known subject logs straight in, a new subject\nwhose email is already held by another subject is refused with `409 identity_conflict`,\nand a stored row with no subject yet is claimed only by a token whose `email_verified` is\n`true`. It used to look users up by email and re-key the subject, so any identity carrying\na victim's address inherited the victim's memberships. A human token whose IdP sends\n`email_verified: false` is refused with `403 email_unverified` on every authenticated\nroute, not only this one.\n",
         "tags": [
           "Orgs & Members"
         ],
         "responses": {
           "200": {
-            "description": "Registered, or already registered. `is_new_user` distinguishes the two — it is what\ndrives first-run onboarding.\n",
+            "description": "Registered, or already registered. `is_new_user` distinguishes the two, and is\n`true` on exactly one response: the call that created the user record. It decides\nthe operator's sign-up alert and nothing a client should rely on, because that one\nresponse can be lost (a dropped connection, a reload) and the next call says `false`.\nIn particular it does **not** drive onboarding: the portal offers the\nnew-organisation wizard to anyone whose `GET /api/orgs` is empty, new or not.\n`joined` is what the portal's \"you have joined\" dialog reads.\n",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "required": [
                     "user",
-                    "is_new_user"
+                    "is_new_user",
+                    "joined"
                   ],
                   "properties": {
                     "user": {
@@ -26346,6 +26502,70 @@
                     },
                     "is_new_user": {
                       "type": "boolean"
+                    },
+                    "joined": {
+                      "type": "array",
+                      "description": "The orgs **this call** added the person to, invitations first. Always an\narray, and empty for nearly every call: it is not the list of the person's\norgs (`GET /api/orgs` is), and a second call after a join reports nothing.\nAn org the person creates is never listed: this call creates none, and one\nmade with `POST /api/orgs` is theirs, not one they joined.\n",
+                      "items": {
+                        "$ref": "#/components/schemas/SignInJoin"
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "nothingJoined": {
+                    "summary": "An ordinary sign-in",
+                    "value": {
+                      "user": {
+                        "id": "5f0c0a52-6c0e-4c0b-9d7e-2f1b3c1f7a10",
+                        "email": "ada@example.com",
+                        "created_at": 1767000000000
+                      },
+                      "is_new_user": false,
+                      "joined": []
+                    }
+                  },
+                  "firstSignIn": {
+                    "summary": "A first sign-in by someone nobody invited. They are in no org until they create one",
+                    "value": {
+                      "user": {
+                        "id": "5f0c0a52-6c0e-4c0b-9d7e-2f1b3c1f7a10",
+                        "email": "ada@example.com",
+                        "created_at": 1767000000000
+                      },
+                      "is_new_user": true,
+                      "joined": []
+                    }
+                  },
+                  "invited": {
+                    "summary": "A first sign-in by someone who had been invited, at a domain another org claims",
+                    "value": {
+                      "user": {
+                        "id": "5f0c0a52-6c0e-4c0b-9d7e-2f1b3c1f7a10",
+                        "email": "ada@example.com",
+                        "created_at": 1767000000000
+                      },
+                      "is_new_user": true,
+                      "joined": [
+                        {
+                          "org": {
+                            "id": "0b6d6c1e-8f0a-4a57-9d0e-3c6f0e9a2b44",
+                            "name": "Acme Platform",
+                            "slug": "acme-platform"
+                          },
+                          "role": "admin",
+                          "via": "invite"
+                        },
+                        {
+                          "org": {
+                            "id": "7c1e2f3a-4b5d-4e6f-8a9b-0c1d2e3f4a5b",
+                            "name": "Example Labs",
+                            "slug": "example-labs"
+                          },
+                          "role": "reader",
+                          "via": "domain"
+                        }
+                      ]
                     }
                   }
                 }
@@ -26400,7 +26620,7 @@
       "get": {
         "operationId": "listOrgs",
         "summary": "List the caller's orgs",
-        "description": "Every org the caller is a member of, with their role in each. A personal org always\nreports `starter` regardless of what is stored — a personal tenant cannot hold a paid tier.\n",
+        "description": "Every org the caller is a member of, with their role in each. A personal org always\nreports `starter` regardless of what is stored — a personal tenant cannot hold a paid tier.\n\n**An empty list is an answer, not an error.** Signing in creates no org, so someone who\nhas registered and not yet created or joined one is in none, as is someone who left or\ndeleted their last. The portal opens its new-organisation wizard on exactly this. `404`\nis something else: the caller has no user record, because `POST /api/auth/me` has not\nbeen called.\n",
         "tags": [
           "Orgs & Members"
         ],
@@ -26444,7 +26664,7 @@
       "post": {
         "operationId": "createOrg",
         "summary": "Create an org",
-        "description": "Creates an org with the caller as `owner`, and returns the full org shape so the client can\nuse it without a refetch.\n\n`tier` other than `starter` is accepted here only while the beta offer stands; otherwise a\npaid tier needs checkout and this returns `403`.\n\nThe org starts with **no policies** and the policy feature **switched on** — the master\nswitch and all three per-artefact toggles. Neither half of that is enforcement: a policy\nonly gates once the tier grants OPA enforcement, and an org with no policies has nothing\nto enforce. It means a policy applied later takes effect without hunting for a switch,\nand that upgrading needs no second step. The switch-on is recorded as a\n`policy.settings_changed` event against the creator, so the policies panel can say who\nturned it on; see `POST /api/orgs/{orgId}/policies/baseline` for the curated set the\nPolicies page offers in place of the defaults an org never chose.\n",
+        "description": "Creates an org with the caller as `owner`, and returns the full org shape so the client can\nuse it without a refetch.\n\n**The name decides the address, for good.** The address (`slug`) is derived from the name\nhere and nothing changes either afterwards. It becomes the org's registry host\n(`<address>.registry.terramantle.dev`), the namespace of its modules and providers and the\norg segment of every state, plan and API URL, so it is written into Terraform sources and\nbackend blocks. For that reason the address is **never altered to make it fit**: a name\nwhose address cannot be used is refused, and the caller picks another. (It used to be\nrewritten quietly: `api` became `api-org`, a taken address gained `-2`, and the person\nfound out from a URL.)\n\nHow the address is derived: the name is trimmed, accents are folded onto their base letter\n(`Café` gives `cafe`), it is lower-cased, every run of anything that is not `a-z` or `0-9`\nbecomes one hyphen, hyphens are trimmed from both ends, and the result is cut to 63\ncharacters. `Acme Platform` gives `acme-platform`.\n\n`422 invalid_name` when the name or its address breaks a rule. `message` says which, in a\nsentence written to be shown beside the name field:\n\n- the name is 2 to 64 characters after trimming, with no line breaks and no invisible\n  characters. That is the control characters, the line and paragraph separators (U+2028,\n  U+2029) and the format characters: the bidirectional overrides and isolates, which\n  reorder the text around them, and the zero-width characters, which make two names\n  that look the same. The name is printed in emails to people outside the org (the\n  invitation), so it must read as what it is;\n- the address is a single DNS label: 3 to 63 characters, starting with a letter. So a name\n  with no Latin letter or digit (all punctuation, or another script) gives no address at\n  all and is refused, as is one that starts with a digit, and a name needs three letters\n  or digits in practice, whatever its own minimum;\n- the address does not have the form of a UUID. Everywhere an org is named by \"id or\n  address\" the id is tried first for a value of that form, so such an address could never\n  be reached;\n- the address is not reserved: `www`, `api` and `app` (registry hosts that never resolve\n  to an org), `org` (the placeholder the documentation uses for \"your address\") and\n  `acme-demo` (the demo org's). A reserved address is `invalid_name` too: to the caller it\n  is one more name that cannot be used, and `GET /api/org-address` is where the two are\n  told apart.\n\n`409 address_taken` when another org holds the address. Three things worth knowing:\n\n- **A deleted org still holds its address.** Deleting an org keeps its row until an\n  operator purges it, and the address with it, so the name of an org deleted yesterday is\n  refused. This is deliberate as well as mechanical: the address is in other people's\n  Terraform configuration, and handing it to the next caller would point that\n  configuration at a stranger's modules.\n- **Losing a race is the same `409`.** Two creates of one name at the same moment both\n  pass the check; the unique index refuses the second, and that is reported as\n  `address_taken`, not as a `500`. Exactly one org is made.\n- **After an ambiguous failure, a `409` may be your own org.** If a create timed out and\n  is retried, the first attempt may have succeeded. List the caller's orgs and match on\n  `slug` before telling anyone the name is taken.\n\n`GET /api/org-address` answers from the same function this route refuses on, so a name it\ncalls available is accepted here unless somebody takes the address in between. These rules\napply only to creating: orgs made before them hold addresses that break them (a `-org` or\n`-2` suffix, a UUID), and those keep working everywhere.\n\nThe name's rules are checked before anything else, then `tier`. This route only ever makes\na `starter` (Solo) org: a paid tier is reached through `…/billing/checkout` once the org\nexists, so any other valid `tier` is refused with `403`, and one that is not a tier at all\nwith `422 validation`. (The beta let a paid tier be chosen here for free. That offer is\nclosed.) There is no quota on how many orgs a person may create, so this never answers\n`402`.\n\nA refused create writes nothing and records nothing. In particular it is not recorded in\nthe org that holds the address: that org does not know the caller.\n\nThe org starts with **no policies** and the policy feature **switched on** — the master\nswitch and all three per-artefact toggles. Neither half of that is enforcement: a policy\nonly gates once the tier grants OPA enforcement, and an org with no policies has nothing\nto enforce. It means a policy applied later takes effect without hunting for a switch,\nand that upgrading needs no second step. The switch-on is recorded as a\n`policy.settings_changed` event against the creator, so the policies panel can say who\nturned it on; see `POST /api/orgs/{orgId}/policies/baseline` for the curated set the\nPolicies page offers in place of the defaults an org never chose.\n\nThe record gets `org.created` and then `member.added` (`role: owner`, `via: created`) for\nthe creator, so every membership, the first owner's included, has a joining event.\n\n**The welcome email is sent from here, once per person.** When this is the first org of\nthe caller's own, they are emailed \"Welcome to Terramantle\": it names the org, gives its\naddress, and its button opens the portal's setup page. It used to be sent at a first\nsign-in, which made an org for them; a sign-in makes none now, so this is the first\nmoment there is an org to name.\n\n- **\"First\" means they hold no membership in any other org, the demo aside**, and any\n  membership counts: one they left, and one in an org that has since been deleted. So\n  someone who deletes their only org and creates another is not welcomed twice, and nor\n  is someone who was invited, or joined by their domain, and later makes an org of their\n  own. Someone who had only ever looked at the demo is welcomed: they are as new as\n  someone who did not look.\n- **It never changes the response.** The email is sent after the org exists and is not\n  waited for. A mail failure, or a failure to work out whether this is the first, is\n  logged and costs the email; the create has succeeded and still answers `201`.\n- **Two creates at the same instant** by a person with no org each see the other's\n  membership, so neither is the first and no welcome is sent: one too few, never two.\n- The subject is fixed and names nobody. The org's name is whatever the caller typed, and\n  subjects are logged, so the name and the address are in the body only. No event records\n  the email: `org.created` is emailed to nobody.\n",
         "tags": [
           "Orgs & Members"
         ],
@@ -26460,7 +26680,9 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 2,
+                    "maxLength": 64,
+                    "description": "Stored trimmed. The address is derived from it; see the rules above. A missing\nname, or one that is not a string, is refused as the empty name\n(`422 invalid_name`).\n"
                   },
                   "tier": {
                     "$ref": "#/components/schemas/Tier"
@@ -26469,6 +26691,7 @@
               },
               "examples": {
                 "minimal": {
+                  "summary": "Becomes the org `acme-platform`",
                   "value": {
                     "name": "Acme Platform"
                   }
@@ -26499,21 +26722,164 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "402": {
-            "$ref": "#/components/responses/QuotaExceeded"
-          },
           "403": {
-            "description": "A paid tier was requested and checkout is required.",
+            "description": "A paid tier was requested. Create the org, then start checkout for it.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "forbidden",
+                  "message": "Paid tiers require checkout"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The caller has no user record yet. Call `POST /api/auth/me` first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "not_found",
+                  "message": "User not registered"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`address_taken`: an org already holds the address this name derives, a deleted org\nincluded, or a concurrent create of the same name won. Nothing was created.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "address_taken",
+                  "message": "The address \"acme-platform\" is already in use. Choose a different name."
                 }
               }
             }
           },
           "422": {
-            "$ref": "#/components/responses/UnprocessableEntity"
+            "description": "`invalid_name`: the name, or the address it derives, breaks a rule (a reserved address\nincluded). `validation`: `tier` is not a tier. `error` is the contract; `message` is a\nsentence for a person and its wording may change.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "noAddress": {
+                    "summary": "A name with no Latin letter or digit gives no address",
+                    "value": {
+                      "error": "invalid_name",
+                      "message": "The address is made from the letters and digits in the name, and this name has none. Use a name with letters (a to z) or digits."
+                    }
+                  },
+                  "startsWithDigit": {
+                    "summary": "An address starts with a letter",
+                    "value": {
+                      "error": "invalid_name",
+                      "message": "This name gives the address \"3d-print-club\", and an address has to start with a letter."
+                    }
+                  },
+                  "reserved": {
+                    "summary": "A reserved address is refused, not rewritten",
+                    "value": {
+                      "error": "invalid_name",
+                      "message": "The address \"api\" is reserved. Choose a different name."
+                    }
+                  },
+                  "tier": {
+                    "summary": "Not a tier",
+                    "value": {
+                      "error": "validation",
+                      "message": "Invalid tier"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/org-address": {
+      "get": {
+        "operationId": "checkOrgAddress",
+        "summary": "The address a name would get, and whether it may be used",
+        "description": "What the new-org wizard shows beside the name while it is typed: the address\n`POST /api/orgs` would give this name, and whether that create would be accepted.\n\n**It answers from the function the create refuses on,** so the two cannot disagree about a\nrule: `available: true` here means `POST /api/orgs` with the same name succeeds, and each\n`reason` here is a refusal there (`invalid` and `reserved` are its `422 invalid_name`,\n`taken` is its `409 address_taken`). The one gap is time. Somebody else can take the\naddress between the check and the create, so a client must still handle the `409`.\n\n**Always `200`.** A name that cannot be used is the answer, not an error, so a client\nshowing the result has one path to write. A missing `name` is the empty name:\n`available: false`, `reason: invalid`.\n\n`address` is the derived address even when it cannot be used (`taken`, `reserved`, too\nshort, starting with a digit), so the person can see what was refused. It is the empty\nstring when the name gives none: the name itself broke a rule (too short, too long, a\nline break or an invisible character), or it has no Latin letter or digit to make an\naddress from.\n\n**A deleted org's address is `taken`.** Its row holds the address until an operator\npurges it, so the create would be refused and the check says so. This is the one thing\nthe route tells a caller that they could not already learn: whether a *live* org holds an\naddress is readable with no credential at all, because the registry protocol answers\n`401` for an org that exists and `404` for one that does not.\n\nAny signed-in caller; it is not scoped to an org, because the caller may not have one yet.\nThe name travels in the query string, which the Worker's request log does not record.\nThere is no rate limit: it is one indexed read behind a sign-in. The response is\n`Cache-Control: no-store`, since the answer changes the moment an org is created.\n",
+        "tags": [
+          "Orgs & Members"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "The name as typed. Trimmed before anything is decided. Absent means empty.",
+            "schema": {
+              "type": "string"
+            },
+            "examples": {
+              "typical": {
+                "value": "Acme Platform"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The decision for this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgAddressCheck"
+                },
+                "examples": {
+                  "available": {
+                    "summary": "The create would succeed",
+                    "value": {
+                      "address": "acme-platform",
+                      "available": true
+                    }
+                  },
+                  "taken": {
+                    "summary": "An org holds it (a live one or a deleted one)",
+                    "value": {
+                      "address": "acme-platform",
+                      "available": false,
+                      "reason": "taken",
+                      "message": "The address \"acme-platform\" is already in use. Choose a different name."
+                    }
+                  },
+                  "reserved": {
+                    "summary": "Refused, not rewritten",
+                    "value": {
+                      "address": "api",
+                      "available": false,
+                      "reason": "reserved",
+                      "message": "The address \"api\" is reserved. Choose a different name."
+                    }
+                  },
+                  "noAddress": {
+                    "summary": "Nothing to make an address from",
+                    "value": {
+                      "address": "",
+                      "available": false,
+                      "reason": "invalid",
+                      "message": "The address is made from the letters and digits in the name, and this name has none. Use a name with letters (a to z) or digits."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -26522,7 +26888,7 @@
       "delete": {
         "operationId": "deleteOrg",
         "summary": "Delete an org",
-        "description": "`owner` only. Personal and demo orgs cannot be deleted — a personal org is the user's own\naccount and a demo org is shared, so both refuse with `403`.\n",
+        "description": "`owner` only. Personal and demo orgs cannot be deleted — a personal org is the user's own\naccount and a demo org is shared, so both refuse with `403`.\n\nThe org's domain claim and its pending invitations go with it, so nobody is added to a\ndeleted org at their next sign-in.\n",
         "tags": [
           "Orgs & Members"
         ],
@@ -26610,8 +26976,8 @@
       },
       "post": {
         "operationId": "addOrgMember",
-        "summary": "Add a member",
-        "description": "Invites an **existing** user by email — they must have logged in at least once, so there is\na record to attach the membership to. Re-adding someone who previously left reactivates\ntheir row and consumes a seat; re-roling an active member does not.\n\nInviting an active member re-roles them, so an invite is held to the same ceiling as\n`updateOrgMemberRole`: only an owner grants `owner`, and nobody else grants a role at or\nabove their own or re-roles someone at or above it (`403 role_ceiling`,\n`target_outranks_caller`, `self_target`).\n",
+        "summary": "Add or invite a member",
+        "description": "Invites an address. What that does depends on whether the address has an account, and\n`status` in the answer says which happened:\n\n- `added`: the address has an account, so the person is a member **now**. Re-adding\n  someone who previously left reactivates their row and consumes a seat; inviting an\n  active member re-roles them and does not.\n- `invited`: the address has no account. An invitation is stored and the address is sent\n  an email saying which org, which role, and which address to sign in with. The person\n  becomes a member, with this role, at their first sign-in whose verified email is that\n  address (see `POST /api/auth/me`), and the invitation is deleted then. Until then they\n  are **not** a member: they are in `GET /api/orgs/{orgId}/invitations`, not in the member\n  list, and they hold no seat. This case used to be `404`, \"they must log in first\", so a\n  person could not be invited until they had signed up and been given an org of their\n  own.\n\n**The address is trimmed and lower-cased, and must be an address** (`422 validation`\notherwise). Every comparison is on the lower-cased form. An account's address is stored\nas its sign-in gave it, so compared exactly, `Bob@x.com` would miss the member\n`bob@x.com`, and an admin could invite an owner's address in another case as `reader`.\n\n**Inviting again replaces the role and sends the email again.** There is one invitation\nper address. A second invite changes the one that is waiting (its role, who invited, and\nwhen; its `id` stays) and emails the address again, whether or not the role is new. That\nis how an invitation that was lost is re-sent: there is no separate \"send again\". The\nanswer is `200` with `status: invited` each time. An invitation does not expire: it waits\nuntil it is used or cancelled.\n\n**Two limits, and they do different jobs** (both `422 too_many_invitations`; `message`\nsays which):\n\n- **50 invitations waiting.** A new invitation past that is refused. Changing or\n  re-sending one that is waiting is not, since it adds none.\n- **100 invitation emails per org per UTC day.** Every invite of an address with no\n  account sends one email, and each is counted *before* anything is stored: a new\n  invitation, another role, the same role again. When the day's count is used the invite\n  is refused and nothing is stored or changed. This, not the limit on invitations\n  waiting, is what bounds the mail: the email goes to an address the org chose, with the\n  org's name in it, and without the count an org could mail one address without end by\n  switching a role back and forth, or a list of any length by cancelling and inviting\n  again. Cancelling gives nothing back. Adding someone who has an account sends nothing\n  from here and is never counted. The count starts again at 00:00 UTC.\n\n**The ceiling.** An invite can change a role, so it is held to the same ceiling as\n`updateOrgMemberRole`: only an owner grants `owner`, and nobody else grants a role at or\nabove their own or re-roles someone at or above it (`403 role_ceiling`,\n`target_outranks_caller`, `self_target`). For an address with no account the same rule is\nread against an invitation that is already waiting, so an admin cannot lower, or send\nagain, an invitation they could not cancel. The code is the same in both cases; `message`\nsays whether it was a member or an invitation that outranked the caller.\n\n**The last owner.** An owner may change their own role, so the ceiling lets an owner\ninvite their own address with a lower role. When that would leave the org with no owner\nit is refused with `409 last_owner`, as `updateOrgMemberRole` refuses it: an org with no\nowner can be neither administered nor deleted.\n\n**Order of refusals.** The body (`422`), the ceiling (`403`), the demo org (`403`), the\nlast owner (`409`), the seat quota (`402`), the limit on waiting invitations and then the\nday's emails (`422 too_many_invitations`). The quota is checked before an invitation is\nstored, so an org whose plan is full answers `402` exactly as it did when the address had\nto have an account. A Solo org holds one person, its owner, so it can invite nobody.\n\n**What is recorded.** `member.added` (via `invite`) for someone added, `member.role_changed`\nfor someone who was already a member, `member.invited` each time an invitation email\ngoes (its summary says whether the invitation was new, changed or sent again). A refused\nattempt is recorded as `member.added` with its outcome, whichever of the three it would\nhave been.\n",
         "tags": [
           "Orgs & Members"
         ],
@@ -26633,7 +26999,9 @@
                 "properties": {
                   "email": {
                     "type": "string",
-                    "format": "email"
+                    "format": "email",
+                    "maxLength": 320,
+                    "description": "Trimmed and lower-cased before anything is looked up or stored."
                   },
                   "role": {
                     "$ref": "#/components/schemas/Role"
@@ -26645,7 +27013,257 @@
         },
         "responses": {
           "200": {
-            "description": "Added.",
+            "description": "Added, or invited. `status` says which.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "status"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "added",
+                        "invited"
+                      ],
+                      "description": "`added`: the person is a member now (or had their role changed). `invited`:\nthe address has no account, and an invitation is waiting for them.\n"
+                    }
+                  }
+                },
+                "examples": {
+                  "added": {
+                    "summary": "The address has an account",
+                    "value": {
+                      "ok": true,
+                      "status": "added"
+                    }
+                  },
+                  "invited": {
+                    "summary": "The address has no account yet",
+                    "value": {
+                      "ok": true,
+                      "status": "invited"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "description": "`quota_exceeded`: the org's plan has no seat for another person. Checked for an\naddress with no account too, before an invitation is stored. The body is written out\nhere because it is what this route sends, and it has **no `message`**: `feature` names\nwhat ran out (`users`), `limit` is the plan's ceiling and `current` the count of\nactive members when it was refused. A client shows its own sentence. (The shared\n`QuotaExceeded` schema describes other fields; this is the body the handler builds.)\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "feature",
+                    "limit",
+                    "current",
+                    "upgradeRequired"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "const": "quota_exceeded"
+                    },
+                    "feature": {
+                      "type": "string",
+                      "description": "Which limit was hit. `users` on this route."
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "description": "The ceiling on the org's current plan."
+                    },
+                    "current": {
+                      "type": "integer",
+                      "description": "Active members at the time of the refusal."
+                    },
+                    "upgradeRequired": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  }
+                },
+                "example": {
+                  "error": "quota_exceeded",
+                  "feature": "users",
+                  "limit": 1,
+                  "current": 1,
+                  "upgradeRequired": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient role, the demo org, or a role-change refusal (`role_ceiling`,\n`target_outranks_caller`, `self_target`).\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "memberOutranks": {
+                    "summary": "The address is a member at or above the caller's role",
+                    "value": {
+                      "error": "target_outranks_caller",
+                      "message": "You cannot change or remove a member whose role is at or above your own"
+                    }
+                  },
+                  "invitationOutranks": {
+                    "summary": "An invitation to a role at or above the caller's is waiting for the address",
+                    "value": {
+                      "error": "target_outranks_caller",
+                      "message": "An invitation to a role at or above your own is waiting for this address. You cannot change it or send it again. Ask an owner."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "`last_owner`: the address is the org's only owner and the role asked for is lower.\nNothing is changed.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "last_owner",
+                  "message": "Cannot remove or demote the last owner of an org"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation`: `email` or `role` is missing, the role is not a role, or the email is\nnot an address. `too_many_invitations`: one of the two limits in the description. The\norg already has 50 invitations waiting and this would be another, or it has sent its\n100 invitation emails for the UTC day. `message` says which and what to do; in both\ncases nothing was stored, changed or sent.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "tooManyWaiting": {
+                    "summary": "50 invitations are waiting",
+                    "value": {
+                      "error": "too_many_invitations",
+                      "message": "An organisation can have 50 invitations waiting at most. Cancel one, or wait for somebody to sign in, before inviting anyone else."
+                    }
+                  },
+                  "dailyEmailsUsed": {
+                    "summary": "The day's invitation emails are used",
+                    "value": {
+                      "error": "too_many_invitations",
+                      "message": "This organisation has sent 100 invitation emails today, which is the most it can send in a day. Invite again tomorrow: the count starts again at 00:00 UTC."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/invitations": {
+      "get": {
+        "operationId": "listOrgInvitations",
+        "summary": "List pending invitations",
+        "description": "The invitations that are waiting: addresses that were invited before they had an account\nand have not signed in yet. Newest first.\n\n`admin` and above, which is who may invite. The list is other people's addresses, and\nonly someone who can invite or cancel has a use for it; a `member` or `reader` is\nrefused with `403`.\n\nAn invitation leaves this list when it is used (the person is then in\n`GET /api/orgs/{orgId}/members`) or cancelled. An address that already had an account when\nit was invited was never here: that person was added at once.\n\nAn empty list is the normal answer. The demo org refuses with `403`, as it does for its\nmember list.\n",
+        "tags": [
+          "Orgs & Members"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invitations, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "invitations"
+                  ],
+                  "properties": {
+                    "invitations": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/OrgInvitation"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "invitations": [
+                    {
+                      "id": "3d9b8a1c-2e4f-4a6b-8c0d-1e2f3a4b5c6d",
+                      "email": "grace@example.com",
+                      "role": "member",
+                      "invited_by": {
+                        "id": "5f0c0a52-6c0e-4c0b-9d7e-2f1b3c1f7a10",
+                        "email": "ada@example.com"
+                      },
+                      "created_at": 1767000000000
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/orgs/{orgId}/invitations/{invitationId}": {
+      "delete": {
+        "operationId": "cancelOrgInvitation",
+        "summary": "Cancel a pending invitation",
+        "description": "Deletes an invitation before it is used. The address is not told. If they sign in\nafterwards they are simply not added.\n\n`admin` and above, under the rank rule for removing a member, read against the role the\ninvitation would give: only an owner cancels an invitation to `owner`, and nobody else\ncancels one to a role at or above their own (`403 target_outranks_caller`). Otherwise an\nadmin could undo an owner's invitation of another owner, which they could not do once\nthe person had joined. The code is the member rule's; `message` is about the invitation,\nsince nobody is a member yet.\n\nCancelling does not give back the invitation email it sent: the org's daily count of\ninvitation emails (see `POST /api/orgs/{orgId}/members`) is unchanged.\n\n`404 not_found` covers an id that was never this org's and one that is no longer\nwaiting, because the person signed in or someone else cancelled it first. The two are\nnot told apart: either way there is nothing to cancel, and the member list says which.\n\nRecorded as `member.invitation_cancelled`, with the address and the role it would have\ngiven.\n",
+        "tags": [
+          "Orgs & Members"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrgId"
+          },
+          {
+            "name": "invitationId",
+            "in": "path",
+            "required": true,
+            "description": "The invitation's `id`, from `GET /api/orgs/{orgId}/invitations`.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled.",
             "content": {
               "application/json": {
                 "schema": {
@@ -26657,31 +27275,33 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "402": {
-            "$ref": "#/components/responses/QuotaExceeded"
-          },
           "403": {
-            "description": "Insufficient role, the demo org, or a role-change refusal (`role_ceiling`,\n`target_outranks_caller`, `self_target`).\n",
+            "description": "Insufficient role, the demo org, or `target_outranks_caller`: the invitation is to a\nrole at or above the caller's own.\n",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "target_outranks_caller",
+                  "message": "You cannot cancel an invitation to a role at or above your own. Ask an owner."
                 }
               }
             }
           },
           "404": {
-            "description": "No user with that email — they must log in first.",
+            "description": "No such invitation is waiting in this org (or no such org).",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "not_found",
+                  "message": "That invitation is no longer waiting. It was used or already cancelled."
                 }
               }
             }
-          },
-          "422": {
-            "$ref": "#/components/responses/UnprocessableEntity"
           }
         }
       }
@@ -26856,7 +27476,7 @@
       "post": {
         "operationId": "claimOrgDomain",
         "summary": "Claim an email domain for the org",
-        "description": "Claims an email domain so that people with an address on it join this org as `reader`\nwithout an invite. `owner` only.\n\n**Only the claimer's own domain.** The domain must be the domain of the caller's own email,\nand their identity provider must say that address is verified (`email_verified: true` in\nthe token, for the address they are registered under). Anything else is `403\ndomain_not_yours` or `403 email_unverified`. The address is the proof that the domain is\ntheirs: there is no DNS check.\n\n**Several orgs may claim one domain.** A company with more than one org claims its domain\nin each, and every person on the domain joins all of them. There used to be one org per\ndomain, first come first served, which let anyone take a company's domain before the\ncompany did; with the claimer's address as proof, being first protects nothing, so the\n`409 domain_taken` answer is gone. An org holds one domain: claiming again replaces it.\n\n**Everyone already signed up joins now.** The claim adds every user whose address is on the\ndomain, whose address has been verified at a sign-in, and who has never been a member of\nthis org. `members_added` counts them, and each is recorded as a `member.added` event with\n`via: domain`. Anyone else joins at their next sign-in (`POST /api/auth/me`).\n\n**Who never joins automatically.** Someone who left the org or was removed from it: they\nhave a membership row, and a domain that put them back would make removing them\nimpossible. An owner re-invites them by hand.\n\n**Seats.** A paid plan bills the extra members as it bills any member. A plan with a hard\nuser cap (Starter) adds only as many as it has room for, so `members_added` can be lower\nthan the number of people on the domain; the rest are not queued.\n\nFreemail domains (gmail.com, outlook.com, ...) are refused with `422 freemail_domain`.\n",
+        "description": "Claims an email domain so that people with an address on it join this org as `reader`\nwithout an invite. `owner` only.\n\n**Only the claimer's own domain.** The domain must be the domain of the caller's own email,\nand their identity provider must say that address is verified (`email_verified: true` in\nthe token, for the address they are registered under). Anything else is `403\ndomain_not_yours` or `403 email_unverified`. The address is the proof that the domain is\ntheirs: there is no DNS check.\n\n**Several orgs may claim one domain.** A company with more than one org claims its domain\nin each, and every person on the domain joins all of them. There used to be one org per\ndomain, first come first served, which let anyone take a company's domain before the\ncompany did; with the claimer's address as proof, being first protects nothing, so the\n`409 domain_taken` answer is gone. An org holds one domain: claiming again replaces it.\n\n**Everyone already signed up joins now.** The claim adds every user whose address is on the\ndomain, whose address has been verified at a sign-in, and who has never been a member of\nthis org. `members_added` counts them, and each is recorded as a `member.added` event with\n`via: domain_claim`. Anyone else joins at their next sign-in (`POST /api/auth/me`), recorded\nwith `via: domain`.\n\n**One email, not one per person.** The claim's own `org.domain_claimed` event is emailed to\nthe org's other owners and admins and says how many people it added. The `domain_claim`\nmember events are never emailed, even to an admin who chose \"Member added\": a claim that\nadds two hundred people is one email.\n\n**Who never joins automatically.** Someone who left the org or was removed from it: they\nhave a membership row, and a domain that put them back would make removing them\nimpossible. An owner re-invites them by hand.\n\n**Seats.** A paid plan bills the extra members as it bills any member. A plan with a hard\nuser cap (Starter) adds only as many as it has room for, so `members_added` can be lower\nthan the number of people on the domain; the rest are not queued.\n\nFreemail domains (gmail.com, outlook.com, ...) are refused with `422 freemail_domain`.\n",
         "tags": [
           "Orgs & Members"
         ],
@@ -30409,7 +31029,7 @@
         "tags": [
           "Plans"
         ],
-        "description": "Escape hatch for a plan-triggered LOCK-gate block. Writes an override bound to THIS\nplan version and clears the workspace's plan block ONLY if this plan raised it\n(approving plan A never clears a block plan B raised). The approval covers this version\nand nothing else: it makes this version pullable and attested, and a later plan with\nthe same `attestation_hash` is a different version that needs its own. It does not\ntouch a state-policy block on the same workspace, which is lifted by attesting the\nstate.\n\n**One approval is not necessarily enough.** The org sets how many DISTINCT people must\napprove a plan (`required_approvers`; a workspace can set its own count), the least role\nthat may (`approver_min_role`), and whether the person who pushed a plan may approve it\n(`allow_self_approval`). Each call records the CALLER's approval - approving twice counts\nonce. The version becomes approved, and the block it raised is cleared, only when the\ncount is reached; `approved` says which side of that line this call left it, and\n`approvals` / `required` how far along it is. With the defaults - one approver, `admin`,\nself-approval allowed - this is the single click it always was.\n\n**Self-approval** is detected where the pusher can be tied to a portal account: a human\npush (the pusher's own login), and a GitLab CI push (the token's verified `user_email`).\nA GitHub CI push names an `actor` login that cannot be mapped to a portal user, so it is\nNOT caught; for those pipelines two required approvers is what gives separation of duties.\n\nEvery approval is one event. An approval that is not yet enough, or that there was no\nblock to clear, is `plan.approved`. The approval that actually clears a block is\n`plan.block_overridden`, which is a decision (an override) and is what the Decisions tab\nlists. Never both for one approval.\nTenant `admin`+ AND HUMAN only — a bot / OIDC CI token cannot self-approve\n(two-person control).\n",
+        "description": "Escape hatch for a plan-triggered LOCK-gate block. Writes an override bound to THIS\nplan version and clears the workspace's plan block ONLY if this plan raised it\n(approving plan A never clears a block plan B raised). The approval covers this version\nand nothing else: it makes this version pullable and attested, and a later plan with\nthe same `attestation_hash` is a different version that needs its own. It does not\ntouch a state-policy block on the same workspace, which is lifted by attesting the\nstate.\n\n**One approval is not necessarily enough.** The org sets how many DISTINCT people must\napprove a plan (`required_approvers`; a workspace can set its own count), the least role\nthat may (`approver_min_role`), and whether the person who pushed a plan may approve it\n(`allow_self_approval`). Each call records the CALLER's approval - approving twice counts\nonce. The version becomes approved, and the block it raised is cleared, only when the\ncount is reached; `approved` says which side of that line this call left it, and\n`approvals` / `required` how far along it is. With the defaults - one approver, `admin`,\nself-approval allowed - this is the single click it always was.\n\n**Self-approval** is detected where the pusher can be tied to a portal account: a human\npush (the pusher's own login), and a GitLab CI push (the token's verified `user_email`).\nA GitHub CI push names an `actor` login that cannot be mapped to a portal user, so it is\nNOT caught; for those pipelines two required approvers is what gives separation of duties.\n\nEvery approval is one event. An approval that is not yet enough, or of a plan that was\nnever blocked, is `plan.approved`. The approval that actually lifts a block is\n`plan.block_overridden`, which is a decision (an override) and is what the Decisions tab\nlists. Never both for one approval.\n\n\"Lifts a block\" is wider than `cleared`. `cleared` is the WORKSPACE's block. A plan the\ngate failed is also refused at the pull (`423 policy_blocked`) until it is approved, and\nthat is so whether or not it ever blocked the workspace: a plan pushed with a ref (a\npull request's) never does, and neither does one a later push has replaced as the plan\nthe workspace is blocked on. Approving either answers `cleared: false` and is still\nrecorded as `plan.block_overridden`, because a person has let a refused plan through.\nApproving a version that is already approved lifts nothing and is `plan.approved`.\n\nAn approval that is refused (`403 approver_role_too_low`, `403 self_approval`, a role\nthat is too low, a token rather than a person) is recorded as `plan.approved` with the\noutcome `denied`, at most once an hour for the same caller and reason.\nTenant `admin`+ AND HUMAN only — a bot / OIDC CI token cannot self-approve\n(two-person control).\n",
         "parameters": [
           {
             "$ref": "#/components/parameters/OrgId"
@@ -33302,7 +33922,7 @@
       "get": {
         "operationId": "getPlatformEncryption",
         "summary": "Encryption switches, key service, backfill progress and originals kept",
-        "description": "Read-only and not audited.\n\n`switches` are the flags as resolved right now, overrides included. `key_service.bound`\nis whether this Worker has a key service to call at all: with none, an encrypted write is\nrefused with `503 kms_not_configured` and an encrypted object cannot be read.\n\n`backfill.classes` has one entry per kind of object the backfill walks, once it has\nstarted on it: `state`, `state_quarantine`, `plan`, `plan_binary`, `module`. The counters\n`scanned`, `encrypted`, `already_encrypted`, `missing` and `failed` are for the current\npass; `encrypted_total` and `bytes_total` are across every pass. A pass that ends with\nfailures is run again from the top; one that ends clean sets `completed_at` and the class\nis left alone until the progress is reset. `backfill.complete` is true when every class\nhas `completed_at`.\n\n`originals` counts the plaintext copies still kept. The count stops at a listing limit;\n`truncated: true` means it is a floor.\n",
+        "description": "Read-only and not audited.\n\n`switches` are the flags as resolved right now, overrides included. `key_service.bound`\nis whether this Worker has a key service to call at all: with none, an encrypted write is\nrefused with `503 kms_not_configured` and an encrypted object cannot be read.\n\n`backfill.classes` has one entry per kind of object the backfill walks, once it has\nstarted on it: `state`, `state_quarantine`, `plan`, `plan_binary`, `module`. The counters\n`scanned`, `encrypted`, `already_encrypted`, `missing` and `failed` are for the current\npass; `encrypted_total` and `bytes_total` are across every pass. A pass that ends with\nfailures is run again from the top; one that ends clean sets `completed_at` and the class\nis left alone until the progress is reset. `backfill.complete` is true when every class\nhas `completed_at`.\n\n`completed_at` is a statement about the rows that existed when the class was walked. So\nthe walks are started again, by themselves, whenever writes were unencrypted in the\nmeantime: when a tick finds `STATE_ENCRYPTION_ENABLED` off, and when that flag is set or\ncleared. The running totals are kept.\n\n`originals` counts the plaintext copies still kept. The count stops at a listing limit;\n`truncated: true` means it is a floor.\n",
         "tags": [
           "Internal — Platform Operator"
         ],
@@ -33423,8 +34043,7 @@
                             "enum": [
                               "managed_vault",
                               "byok_aws_kms",
-                              "byok_azure_kv",
-                              "clientside"
+                              "byok_azure_kv"
                             ]
                           },
                           "status": {
@@ -33460,7 +34079,7 @@
       "post": {
         "operationId": "runPlatformEncryptionMaintenance",
         "summary": "Run one tick of the encryption backfill, restore or expiry now",
-        "description": "Runs exactly what the 5-minute schedule runs, under the same flags and the same budget,\nand returns what it did. Audited as `platform.encryption.maintenance_ran`.\n\nWhich job runs is decided by the flags, in this order:\n\n1. `ENCRYPTION_RESTORE_ORIGINALS` on: restore originals. `report.ran` is `restore`.\n2. `STATE_ENCRYPTION_ENABLED` and `ENCRYPTION_BACKFILL_ENABLED` both on: backfill.\n   `report.ran` is `backfill`. `report.halted` is set, and nothing more is attempted, when\n   the key service is unavailable: the object is not counted as failed and the next tick\n   starts from it.\n3. Otherwise, or when the backfill found nothing to do: expire soaked originals, unless\n   `ENCRYPTION_ORIGINALS_EXPIRY_ENABLED` is `\"0\"`. `report.ran` is `expiry`, or `nothing`\n   with a `reason`.\n\nSafe to call repeatedly. Each object is handled idempotently, and a tick is bounded.\n",
+        "description": "Runs exactly what the 5-minute schedule runs, under the same flags and the same budget,\nand returns what it did. Audited as `platform.encryption.maintenance_ran`.\n\nWhich job runs is decided by the flags, in this order:\n\n1. `ENCRYPTION_RESTORE_ORIGINALS` on: restore originals. `report.ran` is `restore`.\n2. `STATE_ENCRYPTION_ENABLED` and `ENCRYPTION_BACKFILL_ENABLED` both on: backfill.\n   `report.ran` is `backfill`. `report.halted` is set, and nothing more is attempted, when\n   the platform's own key service is unavailable: the object is not counted as failed and\n   the next tick starts from it. A key in an organisation's **own** cloud not answering is\n   that organisation's object failing this pass, never a halt, so one customer's vault\n   cannot hold up everybody else's objects.\n3. Otherwise, or when the backfill encrypted nothing and met no outage: expire soaked\n   originals, unless `ENCRYPTION_ORIGINALS_EXPIRY_ENABLED` is `\"0\"`. `report.ran` is\n   `expiry`, or `nothing` with a `reason`. A slice that only met objects it cannot encrypt\n   (a revoked key, a broken trust) counts as having encrypted nothing: those fail on every\n   pass, and expiry does not wait for them. Their failures are in `backfill.classes`.\n\nA re-wrap an owner asked for goes ahead of all three once it is two minutes old.\n`report.ran` is then `rewrap`.\n\nSafe to call repeatedly. Each object is handled idempotently, and a tick is bounded.\n",
         "tags": [
           "Internal — Platform Operator"
         ],
@@ -33511,7 +34130,7 @@
       "post": {
         "operationId": "resetPlatformEncryptionBackfill",
         "summary": "Forget the backfill's progress so it starts again from the top",
-        "description": "Deletes every progress row, the expiry's bookmark included. The next tick then walks each\nclass from its first row. Nothing is decrypted or rewritten by this: an object that is\nalready encrypted costs one eight-byte read to recognise and is skipped.\n\nUse it after encryption has been off for a while, since objects written in that time are\nbehind a completed class's cursor. Audited as `platform.encryption.backfill_reset`.\n",
+        "description": "Deletes every progress row, the expiry's bookmark included. The next tick then walks each\nclass from its first row. Nothing is decrypted or rewritten by this: an object that is\nalready encrypted costs one eight-byte read to recognise and is skipped.\n\nRarely needed: the walks restart by themselves when encryption has been off (see\n`getPlatformEncryption`). This is for making one start over on request, and unlike that\nit also drops the totals. Audited as `platform.encryption.backfill_reset`.\n",
         "tags": [
           "Internal — Platform Operator"
         ],
@@ -34953,7 +35572,7 @@
       "get": {
         "operationId": "listPlatformInboundSignups",
         "summary": "List signups, newest first",
-        "description": "Users by creation time, each with the orgs they are an active member of. A signup is the\n`users` row `POST /api/auth/me` creates on first sign-in; a new user with no org is given\none, which shows as `auto_created` (an owner membership within 60 s of the signup).\n\n`summary.quiet_after_day_one` counts users with no authenticated request more than a day\nafter they signed up - people who looked once and did not come back.\n",
+        "description": "Users by creation time, each with the orgs they are an active member of. A signup is the\n`users` row `POST /api/auth/me` creates on first sign-in. Signing up makes no org, so\n`orgs` is **empty** for someone who has not yet created or joined one: that is a person\npart-way through, not a broken row.\n\nNothing says how a person came to be in an org. Each org used to carry `auto_created`, a\nguess that an owner who joined within 60 s of signing up had been given the org at\nsign-up. Nobody is given one any more, and someone who names their own org promptly\nlooks exactly the same, so the field was removed and not left as a wrong label.\n\n`summary.quiet_after_day_one` counts users with no authenticated request more than a day\nafter they signed up - people who looked once and did not come back.\n",
         "tags": [
           "Internal — Platform Operator"
         ],
@@ -35696,7 +36315,7 @@
       "post": {
         "operationId": "planPlatformOrgHardDelete",
         "summary": "Plan the immediate, silent, permanent removal of any number of orgs",
-        "description": "Summarises everything a hard delete would destroy, for **any number** of orgs. Deletes\nnothing.\n\n**There is no cap.** There was one, of 25, and it was covering for a plan that cost about\n14 D1 queries per org — six to count 46 tables, four for the object keys, and one each for\nmembers, identities, orphaned users and disowned build jobs. Planning the whole estate\nwould have spent well over a thousand subrequests in a single request and died before\nanswering, so the cap was hiding that rather than solving it. The plan is now **aggregate**:\none query resolves the targets and about ten more produce every count, using\n`IN (SELECT value FROM json_each(?))` across the whole batch at once. The cost no longer\ngrows with the number of orgs, so the limit is gone rather than merely raised.\n\n**How this differs from `org-purge`, and why.** An org purge exists to keep a promise: a\ncustomer who deletes their org through the portal is emailed a date, and the purge is what\nhonours it. So a purge requires the org to be soft-deleted already and the 30-day window to\nhave closed — `within_promise_window` is the one refusal with no override anywhere in the\nsystem.\n\nA hard delete is operator-initiated and **silent**: no owner is emailed, so no promise is\nmade, so there is no date to honour and no window to wait out. It is therefore immediate and\naccepts a **live** org. This is not an override of the promise rule — that rule still has\nnone — it is a path the rule never covered. The two eligibility functions are kept separate\nin the code for exactly this reason, so the promise path cannot acquire an override by\naccident.\n\n`personal` and `demo` are still refused, because those refusals are structural rather than\npromise-based: a personal org is a user's own namespace, and deleting the demo org would\nbreak every new sign-up's first experience.\n\n**One plan for the whole batch.** A batch and a single org are the same operation — a batch\nof one. The alternative, a plan per org, means N typed confirmations and N step-up\nre-authentications to clear a backlog, and an operator doing that 46 times has stopped\nreading. One approval covering a list printed in full is the stronger check, which is also\nwhy the console renders the confirmation field inline beneath the list rather than in a\nmodal: the slugs must stay visible while the phrase is typed.\n\n**`all_eligible: true`** plans every org that may currently go, without the caller sending\nids back. That is not a convenience: an org created between the caller reading the candidate\nlist and posting it would otherwise be silently missed from a batch meant to cover\neverything, so the set is resolved server-side.\n\n**The object keys and the IdP identities are read by the slice, not by this endpoint**, and\nthat is a correctness fix rather than a concession to cost. A hard delete's normal target is\na **live** org, whose object keys change whenever somebody pushes state — so hashing them\ninto the approval would have made the plan `409` on apply for exactly the orgs the feature\nexists to delete. Each org's keys are read in its own `objects` phase, which still runs\nbefore that org's `rows` phase, so the invariant that matters — never delete the rows naming\nan object before the object — is untouched. Reading late also catches a bot token minted\nafter the plan, which a snapshot would have left orphaned in Authentik for ever.\n\n**It runs in a single pass, with no phases and no cursor**, unlike a provider wipe or an\norg purge. Those two walk one provider's objects, which run to tens of thousands of keys, so\nthey genuinely cannot finish inside one Worker invocation and must record where they got to.\nThis one deletes **set-wise**: every predicate is scoped to the whole id list, so 46\nstatements clear 46 orgs rather than 46 statements each. Measured against real data — the\nlargest per-org table in this platform holds 100 rows — a 46-org batch costs roughly 250\nsubrequests against a ceiling of 1000.\n\nSo **recovery is re-running, not resuming.** Every step is idempotent: each `DELETE` matches\nonly what is still there, deleting an absent R2 key is a no-op, a prefix sweep re-lists what\nremains, and Authentik answers `404` for a user already gone. If the budget ever does run\nout, the operation reports `incomplete` and `resume` runs it again from the top, skipping\nwhat no longer matches. That is simpler than a cursor and cannot get the ordering wrong.\n\nWhat is **not** on offer is atomicity: R2 and D1 are separate services with no shared\ntransaction, so nothing here could make the delete all-or-nothing. The real choice is\nbetween recording progress and being safe to repeat, and repeating wins at this size.\n\n**What it destroys beyond an `org_purge`**, in the order the single pass runs:\n\n- `identity` — the org's Authentik service-account users, one per bot token. This must\n  precede the row deletes: `machine_clients.oidc_app_id` is the *only* handle on those\n  users, so deleting the rows first orphaned them in the IdP for ever. Every org purge\n  before this did exactly that.\n- `orphans` — a sweep of the org's own R2 prefixes (`state/<id>/`, `plans/<id>/`,\n  `bundles/<id>/` and `modules/<sha256(slug)[0:12]>/`), which reclaims objects whose row is\n  already gone. Row-driven deletion cannot see those, and they do occur.\n- `users` — the `users` and `feature_interest` rows of anyone left with **no membership of\n  any org**, which includes both members orphaned by this delete and anyone already\n  orphaned before it (see `already_orphaned_users`). Left behind, such a row still holds an\n  email address and a last-seen IP and city: personal data surviving a delete that claimed\n  to be complete. A user who still belongs to another org is never touched.\n\n**What it deliberately does not destroy.** `provider_build_jobs.requested_by_org` is\n`ON DELETE SET NULL`: the provider that was built is a shared platform artefact other orgs\nmay be serving, so it outlives whoever asked for it. The plan reports the count as\n`disowned_build_jobs` so this is a decision the operator saw rather than found later.\nProvider bytes are shared at `(namespace, type)` grain — an org *subscribes* to them — so\ndeleting them would break other orgs. Each organisation's events are erased from the event\nrecord (`events_remaining` in the result must reach `0`); the operator events about them\nare never touched. Each deleted person's name comes off the events they caused in any\norganisation, which keep their account id and say \"Deleted user\".\n\n**What no worker can reach**, returned in the finished operation's `manual_followup` so it\nis not discovered later: Argo Workflow CRs and the workflow archive (labelled `org=<id>`,\nand the worker's Argo client has no delete verb), the `terramantle-argo` R2 bucket, and\nLoki/Mimir/Tempo, which carry `tenant.id`, are append-only and age out on retention.\n\n**The plan hash covers which orgs, and whether each may go — and deliberately nothing\nelse.** The consent being given is \"destroy exactly these organisations\", and at\nwhole-tenant granularity that *is* the decision; an operator is not approving a byte\nmanifest. Order does not matter, so re-sorting the list in a console does not invalidate an\napproval. Eligibility **is** hashed, so an org that is restored or becomes personal kills\nthe approval. Row counts, object counts, identity counts and the orphaned-user count are\nall volatile: they are re-read at apply time, diffed and reported, never consent.\n",
+        "description": "Summarises everything a hard delete would destroy, for **any number** of orgs. Deletes\nnothing.\n\n**There is no cap.** There was one, of 25, and it was covering for a plan that cost about\n14 D1 queries per org — six to count 46 tables, four for the object keys, and one each for\nmembers, identities, orphaned users and disowned build jobs. Planning the whole estate\nwould have spent well over a thousand subrequests in a single request and died before\nanswering, so the cap was hiding that rather than solving it. The plan is now **aggregate**:\none query resolves the targets and about ten more produce every count, using\n`IN (SELECT value FROM json_each(?))` across the whole batch at once. The cost no longer\ngrows with the number of orgs, so the limit is gone rather than merely raised.\n\n**How this differs from `org-purge`, and why.** An org purge exists to keep a promise: a\ncustomer who deletes their org through the portal is emailed a date, and the purge is what\nhonours it. So a purge requires the org to be soft-deleted already and the 30-day window to\nhave closed — `within_promise_window` is the one refusal with no override anywhere in the\nsystem.\n\nA hard delete is operator-initiated and **silent**: no owner is emailed, so no promise is\nmade, so there is no date to honour and no window to wait out. It is therefore immediate and\naccepts a **live** org. This is not an override of the promise rule — that rule still has\nnone — it is a path the rule never covered. The two eligibility functions are kept separate\nin the code for exactly this reason, so the promise path cannot acquire an override by\naccident.\n\n`personal` and `demo` are still refused, because those refusals are structural rather than\npromise-based: a personal org is a user's own namespace, and deleting the demo org would\nbreak every new sign-up's first experience.\n\n**One plan for the whole batch.** A batch and a single org are the same operation — a batch\nof one. The alternative, a plan per org, means N typed confirmations and N step-up\nre-authentications to clear a backlog, and an operator doing that 46 times has stopped\nreading. One approval covering a list printed in full is the stronger check, which is also\nwhy the console renders the confirmation field inline beneath the list rather than in a\nmodal: the slugs must stay visible while the phrase is typed.\n\n**`all_eligible: true`** plans every org that may currently go, without the caller sending\nids back. That is not a convenience: an org created between the caller reading the candidate\nlist and posting it would otherwise be silently missed from a batch meant to cover\neverything, so the set is resolved server-side.\n\n**The object keys and the IdP identities are read by the slice, not by this endpoint**, and\nthat is a correctness fix rather than a concession to cost. A hard delete's normal target is\na **live** org, whose object keys change whenever somebody pushes state — so hashing them\ninto the approval would have made the plan `409` on apply for exactly the orgs the feature\nexists to delete. Each org's keys are read in its own `objects` phase, which still runs\nbefore that org's `rows` phase, so the invariant that matters — never delete the rows naming\nan object before the object — is untouched. Reading late also catches a bot token minted\nafter the plan, which a snapshot would have left orphaned in Authentik for ever.\n\n**It runs in a single pass, with no phases and no cursor**, unlike a provider wipe or an\norg purge. Those two walk one provider's objects, which run to tens of thousands of keys, so\nthey genuinely cannot finish inside one Worker invocation and must record where they got to.\nThis one deletes **set-wise**: every predicate is scoped to the whole id list, so 46\nstatements clear 46 orgs rather than 46 statements each. Measured against real data — the\nlargest per-org table in this platform holds 100 rows — a 46-org batch costs roughly 250\nsubrequests against a ceiling of 1000.\n\nSo **recovery is re-running, not resuming.** Every step is idempotent: each `DELETE` matches\nonly what is still there, deleting an absent R2 key is a no-op, a prefix sweep re-lists what\nremains, and Authentik answers `404` for a user already gone. If the budget ever does run\nout, the operation reports `incomplete` and `resume` runs it again from the top, skipping\nwhat no longer matches. That is simpler than a cursor and cannot get the ordering wrong.\n\n**One thing is written down between passes: who the `users` step may delete.** Every other\nstep can find its own work again, because its work is rows, objects or identities that name\nthe org. That step cannot. The people to remove are the ones who were in these orgs and are\nin no other, and once the membership rows are deleted nothing in the database says who that\nwas. So the list is read and saved on the operation before the rows go. Each pass adds to\nit and none resumes from it: a pass that dies part-way, or that has to keep somebody\nbecause their events could not be renamed, still knows who to finish, including on a\n`resume` that finds every org already gone.\n\n**The list belongs to the operation, so cancelling one that has started can strand it.**\n`resume` keeps the list; a cancelled operation cannot be resumed, and a new plan starts\nwith none. If a pass died after the membership rows went and the operation is then\ncancelled, a new plan for the same orgs finds no membership rows: it shows\n`orphan_users: 0`, deletes no accounts and can still finish `succeeded`, while those\npeople's accounts (an email address, a last-seen IP and city) stay. Nothing is deleted\nthat should not be; something is kept that should have gone. So let a hard delete that\nhas started run again (its queue delivery retries, and `incomplete` or `failed` can be\nresumed) rather than cancelling it. A cancelled operation's row still holds its list in\nthe database (no route returns it), which is the only record of who those accounts were.\n\nWhat is **not** on offer is atomicity: R2 and D1 are separate services with no shared\ntransaction, so nothing here could make the delete all-or-nothing. The real choice is\nbetween recording progress and being safe to repeat, and repeating wins at this size.\n\n**What it destroys beyond an `org_purge`**, in the order the single pass runs:\n\n- `identity` — the org's Authentik service-account users, one per bot token. This must\n  precede the row deletes: `machine_clients.oidc_app_id` is the *only* handle on those\n  users, so deleting the rows first orphaned them in the IdP for ever. Every org purge\n  before this did exactly that.\n- `orphans` — a sweep of the org's own R2 prefixes (`state/<id>/`, `plans/<id>/`,\n  `bundles/<id>/` and `modules/<sha256(slug)[0:12]>/`), which reclaims objects whose row is\n  already gone. Row-driven deletion cannot see those, and they do occur.\n- `users` — the `users` and `feature_interest` rows of the people who were in these orgs\n  and are in **no other org**. Left behind, such a row still holds an email address and a\n  last-seen IP and city: personal data surviving a delete that claimed to be complete.\n  Any membership row counts, on both sides. Leaving an org keeps the row and marks it, so\n  somebody who left one of these orgs is still one of its people, and a row in another org,\n  left or not, keeps the account. A user who still belongs to another org is never touched.\n\n  **A person who was never in one of these orgs is never touched either**, whatever their\n  memberships. The step used to delete every user with no membership anywhere, because\n  that needs no list and can be recomputed at any point. It was wrong: somebody who has\n  signed in and not yet made or joined an organisation has no membership, and that rule\n  deleted their account in the middle of setting up. Having no organisation is an ordinary\n  state, so it is not what marks an account as residue. The cost is the saved list\n  described above. The other consequence is that an account which already had no\n  organisation before this operation (a former member of an org removed by `org_purge`,\n  which deletes membership rows and no accounts) is no longer removed by a hard delete of\n  some other org.\n\n**What it deliberately does not destroy.** `provider_build_jobs.requested_by_org` is\n`ON DELETE SET NULL`: the provider that was built is a shared platform artefact other orgs\nmay be serving, so it outlives whoever asked for it. The plan reports the count as\n`disowned_build_jobs` so this is a decision the operator saw rather than found later.\nProvider bytes are shared at `(namespace, type)` grain — an org *subscribes* to them — so\ndeleting them would break other orgs. Each organisation's events are erased from the event\nrecord (`events_remaining` in the result must reach `0`); the operator events about them\nare never touched. Each deleted person's name comes off the events they caused in any\norganisation, which keep their account id and say \"Deleted user\".\n\n**What no worker can reach**, returned in the finished operation's `manual_followup` so it\nis not discovered later: Argo Workflow CRs and the workflow archive (labelled `org=<id>`,\nand the worker's Argo client has no delete verb), the `terramantle-argo` R2 bucket, and\nLoki/Mimir/Tempo, which carry `tenant.id`, are append-only and age out on retention.\n\n**The plan hash covers which orgs, and whether each may go — and deliberately nothing\nelse.** The consent being given is \"destroy exactly these organisations\", and at\nwhole-tenant granularity that *is* the decision; an operator is not approving a byte\nmanifest. Order does not matter, so re-sorting the list in a console does not invalidate an\napproval. Eligibility **is** hashed, so an org that is restored or becomes personal kills\nthe approval. Row counts, object counts, identity counts and the orphaned-user count are\nall volatile: they are re-read at apply time, diffed and reported, never consent.\n",
         "tags": [
           "Internal — Platform Operator"
         ],
@@ -35854,7 +36473,7 @@
                     },
                     "orphan_users": {
                       "type": "integer",
-                      "description": "Members of these orgs who belong to no other org, so whose `users` row goes\ntoo. A count, not a list — the delete re-derives the set itself, which is what\nlets it be re-run rather than resumed.\n"
+                      "description": "People with a membership of these orgs, current or left, and none of any\nother org, so whose `users` row goes too. This is every account the delete\nmay remove: a user with no membership who was never in one of these orgs,\nsuch as a new sign-up who has not made or joined an organisation yet, is not\ncounted and is not deleted. A count, not a list. The delete reads the ids\nitself, before it removes the membership rows, and checks each account\nagainst the membership table again when it deletes, so somebody who joins\nanother org after the plan keeps their account.\n"
                     },
                     "events": {
                       "type": [
@@ -35862,10 +36481,6 @@
                         "null"
                       ],
                       "description": "Events these organisations have in the event record, summed. All are erased.\n`null` when the record could not be asked, which is \"unknown\" and never\n\"none\". Not part of the plan hash: it moves as the organisations are used.\n"
-                    },
-                    "already_orphaned_users": {
-                      "type": "integer",
-                      "description": "Users who had **no membership of any org** before this operation, and are\nswept too. The delete's predicate is \"no membership anywhere\", because that is\ncomputable at any point and therefore repeatable; the alternative needs the\nmembership rows read before they are deleted and the ids carried across, and\nif that failed mid-way the stragglers would be unfindable. Reported separately\nso this wider reach is approved rather than discovered. Such a user cannot\nsign in to anything and is pure personal-data residue — an email, a last-seen\nIP and a city.\n"
                     },
                     "disowned_build_jobs": {
                       "type": "integer",
@@ -36072,7 +36687,7 @@
       "post": {
         "operationId": "cancelPlatformOperation",
         "summary": "Stop a planned, queued or running operation",
-        "description": "Marks the operation cancelled and frees the execution slot.\n\n**A running operation is marked, not interrupted.** Nothing can stop an invocation\nmid-flight, so the in-flight slice finishes what it is doing and no further slice starts —\nevery slice re-reads the status before acting, which is what makes this work at all. The\nresponse says so explicitly, because \"cancelled\" appearing instantly while deletes continue\nfor a few more seconds is otherwise alarming.\n\nWhatever was already deleted stays deleted. A cancel is not a rollback; there is no rollback.\n",
+        "description": "Marks the operation cancelled and frees the execution slot.\n\n**A running operation is marked, not interrupted.** Nothing can stop an invocation\nmid-flight, so the in-flight slice finishes what it is doing and no further slice starts —\nevery slice re-reads the status before acting, which is what makes this work at all. The\nresponse says so explicitly, because \"cancelled\" appearing instantly while deletes continue\nfor a few more seconds is otherwise alarming.\n\nWhatever was already deleted stays deleted. A cancel is not a rollback; there is no rollback.\n\n**Think twice before cancelling an `org_hard_delete` that has started.** It keeps the one\nlist of whose accounts it may delete on its own row, a cancelled operation cannot be\nresumed, and a new plan for the same orgs cannot rebuild the list once the membership\nrows are gone. See `planPlatformOrgHardDelete`.\n",
         "tags": [
           "Internal — Platform Operator"
         ],
@@ -38190,7 +38805,7 @@
       "get": {
         "operationId": "listPolicyDecisions",
         "summary": "List policy decisions",
-        "description": "The org-wide policy decision ledger (migration 127), newest first: every refusal a policy\ncaused, and every human override that lifted one.\n\n**Why this is not derivable from the verdict tables.** `policy_results`,\n`state_policy_results`, `provider_policy_results` and `plan_policy_results` are all\nlatest-verdict upserts keyed `(version, policy)` — a re-scan overwrites what the previous\nevaluation decided, so they cannot answer \"what did the gate tell terraform at 14:03\".\nThese rows never move.\n\n**Passes are not in here.** A successful evaluation is a Prometheus counter\n(`tm.plan.gate.evaluations`, `tm.artefact.downloads`), so nothing is written on a served\n`terraform init` and the download path takes no write at all. Use `/coverage` for how much\na policy currently passes.\n\n`totals` always covers `window_days` regardless of the row filters, so the header counts do\nnot move when the list is narrowed.\n\n**The period.** `days` sets how far back the rows, the totals and the daily series look:\na whole number from 1 to 400, and 30 when it is absent or not one. 400 is the ceiling\nbecause decisions are kept for 400 days on every tier, which is deliberately longer than\na change is kept: \"which policy stopped the release, and who signed it off\" is asked at\na quarter-end review. The response says which period it used in `window_days`.\n\n**Where the rows come from.** Each row is a decision event (`policy.refused`,\n`policy.warned`, or one of the override types) read from the event record, in the shape\nthis route has always returned. The full events, with who and from where, are\n`GET /api/orgs/{orgId}/events?category=decision`, for admins.\n",
+        "description": "The org-wide policy decision ledger (migration 127), newest first: every refusal a policy\ncaused, and every human override that lifted one.\n\n**Only what was decided.** An override somebody asked for and was not allowed (a member\nwhose role is too low, a pipeline token trying to attest the block it raised) is recorded,\nas the same event type with the outcome `denied` or `refused`, but it lifted nothing and\nis not a row here or a count in `facets`. It is in the event record, with the other\nattempts that did not succeed.\n\n**Why this is not derivable from the verdict tables.** `policy_results`,\n`state_policy_results`, `provider_policy_results` and `plan_policy_results` are all\nlatest-verdict upserts keyed `(version, policy)` — a re-scan overwrites what the previous\nevaluation decided, so they cannot answer \"what did the gate tell terraform at 14:03\".\nThese rows never move.\n\n**Passes are not in here.** A successful evaluation is a Prometheus counter\n(`tm.plan.gate.evaluations`, `tm.artefact.downloads`), so nothing is written on a served\n`terraform init` and the download path takes no write at all. Use `/coverage` for how much\na policy currently passes.\n\n`totals` always covers `window_days` regardless of the row filters, so the header counts do\nnot move when the list is narrowed.\n\n**The period.** `days` sets how far back the rows, the totals and the daily series look:\na whole number from 1 to 400, and 30 when it is absent or not one. 400 is the ceiling\nbecause decisions are kept for 400 days on every tier, which is deliberately longer than\na change is kept: \"which policy stopped the release, and who signed it off\" is asked at\na quarter-end review. The response says which period it used in `window_days`.\n\n**Where the rows come from.** Each row is a decision event (`policy.refused`,\n`policy.warned`, or one of the override types) read from the event record, in the shape\nthis route has always returned. The full events, with who and from where, are\n`GET /api/orgs/{orgId}/events?category=decision`, for admins.\n",
         "tags": [
           "Policies"
         ],
@@ -38800,7 +39415,7 @@
                     "description": "Refuse security groups open to 0.0.0.0/0",
                     "artefact_type": "module",
                     "is_enforcing": false,
-                    "rego": "package terramantle.policy\n\ndeny[msg] {\n  input.findings[_].rule_id == \"AVD-AWS-0107\"\n  msg := \"security group open to the internet\"\n}\n"
+                    "rego": "package terramantle.policy\n\ndeny[msg] {\n  input.findings[_].rule_id == \"AWS-0107\"\n  msg := \"security group open to the internet\"\n}\n"
                   }
                 }
               }
@@ -43923,7 +44538,7 @@
       "post": {
         "operationId": "pushState",
         "summary": "Push new state (http backend)",
-        "description": "Stores a new state version. The workspace is created on first push, so no provisioning step\nis needed.\n\nThe Worker reads `serial`, `lineage` and the resource count out of the document, and\nclassifies managed resources into real-vs-internal counts. That classification is\nbest-effort and exception-safe: a hostile or oversized state stores `null` counts rather\nthan failing the push the client is blocking on.\n\nCapped at 100 MB, checked against `Content-Length` first and the body length again.\nPushing enqueues a state scan.\n\n**Encryption at rest.** The state is encrypted under a key of its own before it is stored,\nand that key is wrapped by the organisation's key. If the key cannot be used the push is\nrefused (`503`, or `409 key_revoked`) and nothing is stored: there is no unencrypted\nfallback, and the client keeps `errored.tfstate`.\n\n**State the client encrypted itself.** OpenTofu state encryption sends an envelope with\n`serial` and `lineage` readable and everything else in `encrypted_data`. It is stored and\nserved as pushed. It is **not** scanned, its resources are not counted, and the version\ncarries `client_encryption: opentofu-v0` with `scan_status: failed`, because a version\nnobody could read is not a clean one. An organisation in `clientside` mode\n(`putOrgEncryption`) accepts **only** such state: a readable one is refused with\n`422 state_not_encrypted` and nothing is stored.\n\nFrom the same parse, the Worker records which OTHER workspaces this state reads: every\n`terraform_remote_state` data source, replacing what was recorded for the previous state.\nThat index is what lets a plan for the workspace being read say who reads it\n(`PlanImpact.consumers`). Only the data source's address and the backend type are kept,\nand for the `http` backend the host and path of its address with any userinfo, query and\nfragment removed. No other backend's config is read, and nothing that can be a\ncredential is stored. Best-effort like the classification: it never fails the push.\n\n**A write needs the held lock.** When the workspace is locked, the push must carry the\nholder's lock id as `?ID=`, which Terraform and OpenTofu send on every write made under a\nlock; anything else is `423` with the holder's lock info. With no lock held the push is\naccepted, so `-lock=false` keeps working. A second write-capable token used to write\nstraight through a held lock.\n\n**A write is gated when no lock vouches for it.** A write under a lock that was granted\nto write is accepted as it always was: the policy gate ran at that `LOCK`, and an apply in\nflight must be able to land its state whatever has been raised since (it persists several\ntimes). Any other write - no lock at all, which is `-lock=false` and also every write from\na backend configured without `lock_address`, or a write under a read-only lock (see\n`lockState`) - is checked against the plan gate here, because not locking used to be a way\nstraight past a failed plan. It is refused `423 policy_blocked` when the workspace is\nplan-blocked, or when it requires a passing plan (a write nothing vouches for cannot be\nmatched to a plan at all).\n\n**A refused write is kept, not dropped.** By the time Terraform POSTs state the\ninfrastructure change has been made, so the body is the only record of it; on a CI runner\nthe `errored.tfstate` Terraform leaves behind is gone when the job ends. The write is not\napplied and is never served on `getState`, but it is stored in quarantine and\n`quarantine_id` is returned. An org admin accepts it (`acceptQuarantinedState`, through\nthe ordinary push checks) or discards it. Unresolved writes are deleted after 30 days.\nTerraform itself prints only `HTTP error: 423`; the reason is in `message` and in the\n`X-Terramantle-Refusal` header. This closes a bypass - it cannot undo a change that has\nalready happened, and it cannot stop a client that does not lock from making one.\n\n**Lineage is fixed once set.** Once a workspace has a lineage, every push must carry it\n(`409 lineage_required`), a different one is refused (`409 lineage_mismatch`), and the\nserial must exceed the current one whatever the lineage (`409 serial_conflict`). The\nserial guard used to apply only when the lineages matched, so omitting or changing\n`lineage` overwrote history. A legitimate re-initialisation goes through `POST\n/api/v1/{orgId}/state/{workspace}/lineage-reset`, which a human admin opens for one push.\nEvery version is stored under its own id, so no push can replace another version's bytes.\nA workspace stored before lineages were recorded adopts the first lineage pushed.\n",
+        "description": "Stores a new state version. The workspace is created on first push, so no provisioning step\nis needed.\n\nThe Worker reads `serial`, `lineage` and the resource count out of the document, and\nclassifies managed resources into real-vs-internal counts. That classification is\nbest-effort and exception-safe: a hostile or oversized state stores `null` counts rather\nthan failing the push the client is blocking on.\n\nCapped at 100 MB, checked against `Content-Length` first and the body length again.\nPushing enqueues a state scan.\n\n**Encryption at rest.** The state is encrypted under a key of its own before it is stored,\nand that key is wrapped by the organisation's key. If the key cannot be used the push is\nrefused (`503`, or `409 key_revoked`) and nothing is stored: there is no unencrypted\nfallback, and the client keeps `errored.tfstate`.\n\n**State the client encrypted itself.** OpenTofu state encryption sends an envelope with\n`serial` and `lineage` readable and everything else in `encrypted_data`. It is stored and\nserved as pushed. It is **not** scanned, its resources are not counted, and the version\ncarries `client_encryption: opentofu-v0` with `scan_status: failed`, because a version\nnobody could read is not a clean one. This is detected from the body alone, so it\nholds whichever key the organisation has chosen (`putOrgEncryption`).\n\nFrom the same parse, the Worker records which OTHER workspaces this state reads: every\n`terraform_remote_state` data source, replacing what was recorded for the previous state.\nThat index is what lets a plan for the workspace being read say who reads it\n(`PlanImpact.consumers`). Only the data source's address and the backend type are kept,\nand for the `http` backend the host and path of its address with any userinfo, query and\nfragment removed. No other backend's config is read, and nothing that can be a\ncredential is stored. Best-effort like the classification: it never fails the push.\n\n**A write needs the held lock.** When the workspace is locked, the push must carry the\nholder's lock id as `?ID=`, which Terraform and OpenTofu send on every write made under a\nlock; anything else is `423` with the holder's lock info. With no lock held the push is\naccepted, so `-lock=false` keeps working. A second write-capable token used to write\nstraight through a held lock.\n\n**A write is gated when no lock vouches for it.** A write under a lock that was granted\nto write is accepted as it always was: the policy gate ran at that `LOCK`, and an apply in\nflight must be able to land its state whatever has been raised since (it persists several\ntimes). Any other write - no lock at all, which is `-lock=false` and also every write from\na backend configured without `lock_address`, or a write under a read-only lock (see\n`lockState`) - is checked against the plan gate here, because not locking used to be a way\nstraight past a failed plan. It is refused `423 policy_blocked` when the workspace is\nplan-blocked, or when it requires a passing plan (a write nothing vouches for cannot be\nmatched to a plan at all).\n\n**A refused write is kept, not dropped.** By the time Terraform POSTs state the\ninfrastructure change has been made, so the body is the only record of it; on a CI runner\nthe `errored.tfstate` Terraform leaves behind is gone when the job ends. The write is not\napplied and is never served on `getState`, but it is stored in quarantine and\n`quarantine_id` is returned. An org admin accepts it (`acceptQuarantinedState`, through\nthe ordinary push checks) or discards it. Unresolved writes are deleted after 30 days.\nTerraform itself prints only `HTTP error: 423`; the reason is in `message` and in the\n`X-Terramantle-Refusal` header. This closes a bypass - it cannot undo a change that has\nalready happened, and it cannot stop a client that does not lock from making one.\n\n**Lineage is fixed once set.** Once a workspace has a lineage, every push must carry it\n(`409 lineage_required`), a different one is refused (`409 lineage_mismatch`), and the\nserial must exceed the current one whatever the lineage (`409 serial_conflict`). The\nserial guard used to apply only when the lineages matched, so omitting or changing\n`lineage` overwrote history. A legitimate re-initialisation goes through `POST\n/api/v1/{orgId}/state/{workspace}/lineage-reset`, which a human admin opens for one push.\nEvery version is stored under its own id, so no push can replace another version's bytes.\nA workspace stored before lineages were recorded adopts the first lineage pushed.\n",
         "tags": [
           "State Backend"
         ],
@@ -44076,20 +44691,6 @@
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
-          },
-          "422": {
-            "description": "`state_not_encrypted` — the organisation is in `clientside` mode and this state is\nreadable. Nothing was stored. Add the `encryption` block to the configuration and\npush `errored.tfstate` again.\n",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                },
-                "example": {
-                  "error": "state_not_encrypted",
-                  "message": "This organisation only accepts state encrypted client-side (OpenTofu state encryption), and this state is not. Nothing was stored."
-                }
-              }
-            }
           },
           "423": {
             "description": "`locked`: the workspace is locked and the push did not carry the holder's lock id. The\nbody carries the holder's Terraform lock info (`ID`, `Operation`, `Who`, `Created`) so\nthe client can show who holds it.\n\n`policy_blocked`: the write gate refused it (see the operation description). The state\nwas NOT applied. `quarantine_id` names where it was kept, or is `null` if keeping it\nfailed - in which case the only copy is the client's own. `message` and the\n`X-Terramantle-Refusal` header carry the reason and a link to the decision record.\n",
@@ -44588,7 +45189,7 @@
       "get": {
         "operationId": "getStateWorkspaceDecisions",
         "summary": "Get a workspace's run timeline",
-        "description": "The merged run ledger for a workspace, newest first: runs that **started** (from\n`state_apply_runs`) interleaved with policy **decisions** about runs that did not\n(the workspace's decision events, read from the event record).\n\nBoth sources are needed. A LOCK refused by policy creates no apply-run row at all, so an\napply stopped by a policy is structurally invisible in the activity rollup; conversely the\nledger only ever records refusals and human overrides, never a successful run.\n\nThis is deliberately **not** the Audit page, which is for admins and keeps a change only\nas long as the tier does. \"Why did my apply break at 14:03\" is a question anyone who can\nsee the workspace needs answered, on every tier, so decisions are kept for 400 days\nwhatever the plan and are readable here by a `reader`.\n\n`limit` is applied per source and then to the merge, so a burst of refusals cannot push\nevery successful run off the page.\n",
+        "description": "The merged run ledger for a workspace, newest first: runs that **started** (from\n`state_apply_runs`) interleaved with policy **decisions** about runs that did not\n(the workspace's decision events, read from the event record).\n\nBoth sources are needed. A LOCK refused by policy creates no apply-run row at all, so an\napply stopped by a policy is structurally invisible in the activity rollup; conversely the\nledger only ever records refusals and human overrides, never a successful run.\n\nAn override that was asked for and not allowed is not here. It is the same event type\nwith the outcome `denied` or `refused`, it decided nothing, and it is read in the event\nrecord with the other attempts that did not succeed.\n\nThis is deliberately **not** the Audit page, which is for admins and keeps a change only\nas long as the tier does. \"Why did my apply break at 14:03\" is a question anyone who can\nsee the workspace needs answered, on every tier, so decisions are kept for 400 days\nwhatever the plan and are readable here by a `reader`.\n\n`limit` is applied per source and then to the merge, so a burst of refusals cannot push\nevery successful run off the page.\n",
         "tags": [
           "State Management"
         ],
@@ -44862,7 +45463,7 @@
       "post": {
         "operationId": "openPlanBypass",
         "summary": "Break-glass - lift \"require a passing plan\" for a short window",
-        "description": "Under require-plan every write to state needs a passing, current plan. Some legitimate\noperations have none to push: `import`, `state mv`, `state rm`, `taint`, a backend\nmigration. This lifts the requirement for ONE workspace for 30 minutes, with a reason on\nthe record, and it closes by itself - the alternative, switching the rule off and\nremembering to switch it back, is the kind of temporary change that becomes permanent.\n\nIt lifts require-plan and nothing else. A block raised by a plan that FAILED is a decision\nabout that plan and still needs a passing plan or an approval.\n\nThe workspace is created if it does not exist. That is deliberate: under an org-wide\nrequire-plan default, a new workspace's very first write (`init -migrate-state` of existing\nstate) is refused before any workspace exists, and there would be nothing to open a window\non.\n\n`admin` and a human token - a pipeline cannot excuse itself. Audited as\n`state.plan_bypass` and recorded on the decision ledger as an `override`.\n",
+        "description": "Under require-plan every write to state needs a passing, current plan. Some legitimate\noperations have none to push: `import`, `state mv`, `state rm`, `taint`, a backend\nmigration. This lifts the requirement for ONE workspace for 30 minutes, with a reason on\nthe record, and it closes by itself - the alternative, switching the rule off and\nremembering to switch it back, is the kind of temporary change that becomes permanent.\n\nIt lifts require-plan and nothing else. A block raised by a plan that FAILED is a decision\nabout that plan and still needs a passing plan or an approval.\n\nThe workspace is created if it does not exist. That is deliberate: under an org-wide\nrequire-plan default, a new workspace's very first write (`init -migrate-state` of existing\nstate) is refused before any workspace exists, and there would be nothing to open a window\non.\n\n`admin` and a human token - a pipeline cannot excuse itself. Recorded as\n`state.plan_bypass_opened`, a decision (an `override`).\n\n**A refused request is recorded too.** Asked for by someone the organisation knows and\nnot allowed (a role that is too low, a token rather than a person, a `400` from this\nhandler), it is the same event type, `state.plan_bypass_opened`, with the outcome `denied` or `refused`,\nat most once an hour for the same caller and reason. Nothing was overridden, so it is\nnot on the Decisions tab or the workspace's timeline, which list what was decided. It is\nin the event record, where the Audit page shows it with the other attempts.\n",
         "tags": [
           "State Management"
         ],
@@ -45042,7 +45643,7 @@
       "post": {
         "operationId": "acceptQuarantinedState",
         "summary": "Make a quarantined write the workspace's state",
-        "description": "Lands the kept body through the ordinary push: the lineage must match, the serial must be\nahead of the current one, the workspace must not be locked, and the version is scanned like\nany other. So accepting is not a way around those rules - a write that has since been\novertaken answers `409 serial_conflict` and stays in quarantine. What it IS a way around is\nthe plan gate, which is the point: an admin has looked and decided this state is the truth\nabout what now exists.\n\n`admin` and a human token. Audited as `state.quarantine_accepted`, and on the decision ledger\nas an `override` naming the reason the write was refused.\n",
+        "description": "Lands the kept body through the ordinary push: the lineage must match, the serial must be\nahead of the current one, the workspace must not be locked, and the version is scanned like\nany other. So accepting is not a way around those rules - a write that has since been\novertaken answers `409 serial_conflict` and stays in quarantine. What it IS a way around is\nthe plan gate, which is the point: an admin has looked and decided this state is the truth\nabout what now exists.\n\n`admin` and a human token. Recorded as `state.quarantine_accepted`, a decision (an\n`override`) naming the reason the write was refused.\n\n**A refused request is recorded too.** Asked for by someone the organisation knows and\nnot allowed (a role that is too low, a token rather than a person, a `400` from this\nhandler), it is the same event type, `state.quarantine_accepted`, with the outcome `denied` or `refused`,\nat most once an hour for the same caller and reason. Nothing was overridden, so it is\nnot on the Decisions tab or the workspace's timeline, which list what was decided. It is\nin the event record, where the Audit page shows it with the other attempts.\n",
         "tags": [
           "State Management"
         ],
@@ -45419,7 +46020,7 @@
       "put": {
         "operationId": "setStateWorkspaceServeOverride",
         "summary": "Set a workspace's serve override",
-        "description": "A human decision that outranks the state policy gate for this workspace. Admin and human\nonly; recorded with the acting user and reason.\n",
+        "description": "A human decision that outranks the state policy gate for this workspace. Admin and human\nonly; recorded as `state.serve_override_set`, a decision (an `override`), with the acting\nuser and reason.\n\n**A refused request is recorded too.** Asked for by someone the organisation knows and\nnot allowed (a role that is too low, a token rather than a person, a `400` from this\nhandler), it is the same event type, `state.serve_override_set`, with the outcome `denied` or `refused`,\nat most once an hour for the same caller and reason. Nothing was overridden, so it is\nnot on the Decisions tab or the workspace's timeline, which list what was decided. It is\nin the event record, where the Audit page shows it with the other attempts.\n",
         "tags": [
           "State Management"
         ],
@@ -45471,7 +46072,7 @@
       "post": {
         "operationId": "attestStatePolicyBlock",
         "summary": "Clear a policy block on a workspace",
-        "description": "The escape hatch for the LOCK-gate deadlock. A workspace whose latest state violates an\nenforcing policy refuses the next apply at `LOCK`; an admin reviews the findings and\nattests — either that the fix is in, or that the risk is accepted — which clears the block.\n\nIt clears the STATE block only. A workspace that is refusing applies because its last\nplan was blocked answers `cleared: false` here and stays blocked: that block is lifted\nby approving the plan (`approvePlanVersion`), and an attestation of the state says\nnothing about a plan.\n\nAdmin and **human** only: a CI token that trips a policy cannot self-attest. That is\ntwo-person control, matching the force-unlock and promote gates.\n\nTwo modes:\n\n- `one_shot` (default) — re-evaluated on the next apply, and re-blocks if it still\n  violates.\n- `sticky` — stays cleared until something blocks it again explicitly.\n\nA reason is mandatory (500 characters).\n",
+        "description": "The escape hatch for the LOCK-gate deadlock. A workspace whose latest state violates an\nenforcing policy refuses the next apply at `LOCK`; an admin reviews the findings and\nattests — either that the fix is in, or that the risk is accepted — which clears the block.\n\nIt clears the STATE block only. A workspace that is refusing applies because its last\nplan was blocked answers `cleared: false` here and stays blocked: that block is lifted\nby approving the plan (`approvePlanVersion`), and an attestation of the state says\nnothing about a plan.\n\nAdmin and **human** only: a CI token that trips a policy cannot self-attest. That is\ntwo-person control, matching the force-unlock and promote gates.\n\nTwo modes:\n\n- `one_shot` (default) — re-evaluated on the next apply, and re-blocks if it still\n  violates.\n- `sticky` — stays cleared until something blocks it again explicitly.\n\nA reason is mandatory (500 characters).\n\nAn attestation that clears a block is recorded as `state.policy_block_attested`, a\ndecision (an `override`). One that finds nothing to clear answers `cleared: false`,\nchanges nothing and is not an event.\n\n**A refused request is recorded too.** Asked for by someone the organisation knows and\nnot allowed (a role that is too low, a token rather than a person, a `400` from this\nhandler), it is the same event type, `state.policy_block_attested`, with the outcome `denied` or `refused`,\nat most once an hour for the same caller and reason. Nothing was overridden, so it is\nnot on the Decisions tab or the workspace's timeline, which list what was decided. It is\nin the event record, where the Audit page shows it with the other attempts.\n",
         "tags": [
           "State Management"
         ],
