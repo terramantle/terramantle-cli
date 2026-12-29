@@ -133,45 +133,6 @@ fn explain(org: &str, provider: &str, subject: &str) {
     );
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn subject_from_every_remote_form() {
-        let cases = [
-            "git@github.com:acme/repo.git",
-            "https://github.com/acme/repo.git",
-            "https://github.com/acme/repo",
-            "ssh://git@github.com:22/acme/repo.git",
-            "https://x-token@github.com/acme/repo.git",
-        ];
-        for c in cases {
-            assert_eq!(
-                subject_for(c, VcsProvider::Github).as_deref(),
-                Some("repo:acme/repo"),
-                "{c}"
-            );
-        }
-    }
-
-    /// GitLab subgroups are part of the path, so the subject keeps all of it.
-    #[test]
-    fn gitlab_keeps_nested_groups() {
-        assert_eq!(
-            subject_for("git@gitlab.com:group/sub/proj.git", VcsProvider::Gitlab).as_deref(),
-            Some("project_path:group/sub/proj")
-        );
-    }
-
-    #[test]
-    fn non_repo_remotes_yield_nothing() {
-        for c in ["", "not a url", "git@github.com:", "https://github.com/"] {
-            assert_eq!(subject_for(c, VcsProvider::Github), None, "{c}");
-        }
-    }
-}
-
 // ---- `terramantle trust` --------------------------------------------------
 
 /// `terramantle trust …`.
@@ -275,3 +236,42 @@ fn add(cli: &crate::cli::Cli, subject: Option<&str>, provider: Option<VcsProvide
 
 /// Exit 2: a usage error (no subject, no provider).
 const EXIT_USAGE: i32 = 2;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn subject_from_every_remote_form() {
+        let cases = [
+            "git@github.com:acme/repo.git",
+            "https://github.com/acme/repo.git",
+            "https://github.com/acme/repo",
+            "ssh://git@github.com:22/acme/repo.git",
+            "https://x-token@github.com/acme/repo.git",
+        ];
+        for c in cases {
+            assert_eq!(
+                subject_for(c, VcsProvider::Github).as_deref(),
+                Some("repo:acme/repo"),
+                "{c}"
+            );
+        }
+    }
+
+    /// GitLab subgroups are part of the path, so the subject keeps all of it.
+    #[test]
+    fn gitlab_keeps_nested_groups() {
+        assert_eq!(
+            subject_for("git@gitlab.com:group/sub/proj.git", VcsProvider::Gitlab).as_deref(),
+            Some("project_path:group/sub/proj")
+        );
+    }
+
+    #[test]
+    fn non_repo_remotes_yield_nothing() {
+        for c in ["", "not a url", "git@github.com:", "https://github.com/"] {
+            assert_eq!(subject_for(c, VcsProvider::Github), None, "{c}");
+        }
+    }
+}
